@@ -113,7 +113,7 @@ private struct SonySignInView: PlatformViewWrapper {
     final class Coordinator: NSObject, WKNavigationDelegate {
         private let onRedirect: (String) -> Void
         private let onLoadFailed: () -> Void
-        private let redirectPrefix = psnRedirectUrl()
+        private let expectedRedirect = URLComponents(string: psnRedirectUrl())
         private var done = false
 
         init(onRedirect: @escaping (String) -> Void, onLoadFailed: @escaping () -> Void) {
@@ -132,7 +132,15 @@ private struct SonySignInView: PlatformViewWrapper {
 
         /// True (and reported once) when `url` is Sony's redirect carrying the code.
         private func caught(_ url: URL?) -> Bool {
-            guard let s = url?.absoluteString, s.hasPrefix(redirectPrefix) else { return false }
+            guard let url, let actual = URLComponents(url: url, resolvingAgainstBaseURL: false),
+                  let expected = expectedRedirect,
+                  actual.scheme == expected.scheme,
+                  actual.host == expected.host,
+                  actual.port == expected.port,
+                  actual.percentEncodedPath == expected.percentEncodedPath,
+                  actual.user == nil, actual.password == nil
+            else { return false }
+            let s = url.absoluteString
             if !done {
                 done = true
                 onRedirect(s)

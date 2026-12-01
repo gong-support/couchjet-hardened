@@ -90,7 +90,7 @@ targets:
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: Couchjet looks for PlayStation consoles on your network so you can play them on this Mac.
         CODE_SIGN_IDENTITY: "-"
         CODE_SIGN_STYLE: Manual
-        ENABLE_HARDENED_RUNTIME: NO
+        ENABLE_HARDENED_RUNTIME: YES
 
   # Unit tests for the Mac app, hosted by it (`xcodebuild test -scheme Couchjet`).
   CouchjetTests:
@@ -179,7 +179,7 @@ targets:
         SKIP_INSTALL: YES
         CODE_SIGN_IDENTITY: "-"
         CODE_SIGN_STYLE: Manual
-        ENABLE_HARDENED_RUNTIME: NO
+        ENABLE_HARDENED_RUNTIME: YES
 
   CouchjetPadWidget:
     type: app-extension

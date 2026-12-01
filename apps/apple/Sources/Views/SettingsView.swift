@@ -51,7 +51,7 @@ enum SettingKey {
     static let updateSkipped = "updates.skipped"
     /// Switching to another app keeps the game playing in a small window on top (Mac).
     static let pictureInPicture = "picture.pip"
-    /// The anonymous install count (InstallCount.swift). On unless turned off.
+    /// Legacy install count preference; the hardened fork does not send analytics.
     static let countInstall = "privacy.countInstall"
 }
 
@@ -906,16 +906,10 @@ private struct SoundPage: View {
 }
 
 private struct PrivacyPage: View {
-    @AppStorage(SettingKey.countInstall) private var countInstall = true
-
     var body: some View {
         Form {
             Section {
-                Toggle(isOn: $countInstall) {
-                    Text("Count this install")
-                    Text("Once a day, sends the app version and whether this is a Mac or an iPad. No account, no device ID, nothing about your consoles.")
-                }
-                .padToggle("countInstall", $countInstall)
+                Text("Installation and activity analytics are disabled in this fork.")
             }
         }
         .formStyle(.grouped)

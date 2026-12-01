@@ -84,7 +84,7 @@ enum InstallCount {
         else { return }
         let today = day(now)
         let state = State(
-            enabled: defaults.object(forKey: SettingKey.countInstall) as? Bool ?? true,
+            enabled: defaults.object(forKey: SettingKey.countInstall) as? Bool ?? false,
             installSent: defaults.bool(forKey: installSentKey),
             lastActiveDay: defaults.string(forKey: lastActiveKey))
         let owed = events(for: state, today: today)

@@ -21,7 +21,7 @@
 	     key lives only in the maintainer's Keychain and in the SPARKLE_ED_PRIVATE_KEY CI secret.
 	     With SUPublicEDKey empty the app never starts the updater (see Updater.swift). -->
 	<key>SUFeedURL</key>
-	<string>https://thevrus.github.io/couchjet/appcast.xml</string>
+	<string></string>
 	<key>SUPublicEDKey</key>
 	<string></string>
 	<key>SUVerifyUpdateBeforeExtraction</key>
@@ -29,13 +29,13 @@
 	<key>SURequireSignedFeed</key>
 	<true/>
 	<key>SUEnableAutomaticChecks</key>
-	<true/>
+	<false/>
 	<key>SUScheduledCheckInterval</key>
 	<integer>86400</integer>
 	<!-- Anonymous install count (InstallCount.swift): the PostHog project key, the same public key the
 	     website uses. With it empty the app makes no request at all. -->
 	<key>CouchjetPostHogKey</key>
-	<string>phc_q3kVP55EgjUn6iGtC2nXcvHVZkPQSMyj5WZ5LdUeFiWY</string>
+	<string></string>
 	<!-- Not a service anyone offers: browsing for it is how the app learns that Local Network
 	     access is turned off (LocalNetworkAccess.swift). iPadOS refuses to browse a type not listed here. -->
 	<key>NSBonjourServices</key>
