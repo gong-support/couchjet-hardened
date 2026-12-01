@@ -441,18 +441,14 @@ struct EngineMessage: LocalizedError {
     var errorDescription: String? { message }
 }
 
-/// Keys from pairing, in `<Pairing.keysDirectory>/<mac>.regist`. Rust reads the files
-/// (`rp_core::RegistFile`, through `consoleKeys`).
+/// Local console keys from the fork-specific macOS/iPad Keychain.
 struct RegistKeys: Sendable {
     let registKey: Data
     let rpKey: Data
 
-    /// The file whose `mac` matches the console's discovery host-id; else, only when either side
-    /// has no MAC, the file whose `nickname` matches its name.
+    /// Require an exact discovery MAC; never use another console's keys based on its name.
     static func load(hostID: String?, name: String) -> RegistKeys? {
-        let dir = Pairing.keysDirectory.path(percentEncoded: false)
-        guard let keys = consoleKeys(keysDir: dir, hostId: hostID, name: name) else { return nil }
-        return RegistKeys(registKey: keys.registKey, rpKey: keys.rpKey)
+        PairingCredentialStore.load(mac: hostID)
     }
 }
 

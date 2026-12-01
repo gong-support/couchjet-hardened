@@ -45,7 +45,7 @@ struct PlayProvider: AppIntentTimelineProvider {
 }
 
 struct PlayWidget: Widget {
-    let kind = "dev.couchjet.widget.play"
+    let kind = "dev.couchjet.hardened.widget.play"
 
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: kind, intent: PlayWidgetIntent.self, provider: PlayProvider()) { entry in
@@ -86,10 +86,10 @@ struct PlayWidgetView: View {
     /// when the person set none, so the app plays the last console played.
     private var playURL: URL {
         var link = URLComponents()
-        link.scheme = "couchjet"
+        link.scheme = "couchjet-hardened"
         link.host = "play"
         if let name = entry.consoleName { link.queryItems = [URLQueryItem(name: "name", value: name)] }
-        return link.url ?? URL(string: "couchjet://play")!
+        return link.url ?? URL(string: "couchjet-hardened://play")!
     }
 
     private var medium: some View {

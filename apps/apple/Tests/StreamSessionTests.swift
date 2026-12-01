@@ -253,15 +253,15 @@ struct InternetPlayTests {
 
     /// A set-up console that missed one search is asked again at its address before the game
     /// goes over the internet; only silence there sends it through PlayStation Network.
-    @Test func aSetUpConsoleIsAskedOnThisNetworkBeforeGoingOverTheInternet() async {
+    @Test func localOnlyRouteNeverFallsBackToInternet() async {
         var away = home
         away.state = .unreachable
         away.internet = atHome
 
         #expect(await LANEngine.route(for: away, hasKeys: true) { true } == .thisNetwork)
-        #expect(await LANEngine.route(for: away, hasKeys: true) { false } == .internet("duid-1"))
+        #expect(await LANEngine.route(for: away, hasKeys: true) { false } == .none)
         // Never set up here: there is nothing to ask this network with.
-        #expect(await LANEngine.route(for: away, hasKeys: false) { true } == .internet("duid-1"))
+        #expect(await LANEngine.route(for: away, hasKeys: false) { true } == .none)
         // Answered the search: this network, whatever the account says.
         var here = home
         here.internet = atHome

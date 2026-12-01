@@ -372,10 +372,10 @@ private struct AccountRow: View {
         HStack(spacing: 10) {
             AccountBadge(size: 34)
             VStack(alignment: .leading, spacing: 1) {
-                Text(isSignedIn ? onlineID ?? "PlayStation Network" : "Sign In")
+                Text(isSignedIn ? onlineID ?? "Local account ID" : "Set Account ID")
                     .font(.headline)
                     .lineLimit(1)
-                Text(isSignedIn ? (onlineID == nil ? "Signed in" : "PlayStation Network") : "with PlayStation Network")
+                Text(isSignedIn ? "Local pairing configured" : "For local pairing only")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
@@ -398,6 +398,8 @@ private struct AccountPage: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
     @State private var isSigningIn = false
+    @State private var confirmForgetAll = false
+    @State private var forgetError: String?
 
     private var isSignedIn: Bool { accountID != nil }
     private var paired: [Console] { library.consoles.filter(\.isPaired) }
@@ -417,36 +419,26 @@ private struct AccountPage: View {
             Section {
                 VStack(spacing: 8) {
                     AccountBadge(size: 64)
-                    Text(isSignedIn ? onlineID ?? "PlayStation Network" : "PlayStation Network")
+                    Text(isSignedIn ? "Local account ID configured" : "Local PlayStation account ID")
                         .font(.title2.bold())
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                     Text(isSignedIn
-                         ? "Signed in to PlayStation Network. Couchjet uses your account to set up a PlayStation on this \(ThisDevice.name)."
-                         : "Sign in to set up a PlayStation on this \(ThisDevice.name). Your password goes to Sony, not to Couchjet.")
+                         ? "Your account ID is used only to pair consoles on this local network. No PSN tokens are stored."
+                         : "Enter the numeric or Base64 PSN account ID to pair a local console. No sign-in or password is required.")
                         .multilineTextAlignment(.center)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     if !isSignedIn {
-                        Button("Sign In…", action: signIn)
+                        Button("Enter Account ID…", action: signIn)
                             .buttonStyle(.glassProminent)
                             .controlSize(.large)
                             .padTarget("signIn", isDefault: ringStartsHere, action: signIn)
                             .padding(.top, 6)
-                    } else if onlineID == nil {
-                        // A sign-in from before the name was kept. Nothing else can fetch it:
-                        // the sign-in keeps no token to ask Sony with.
-                        Text("Sign in again once to show your PSN name here.")
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                        Button("Sign In Again…", action: signIn)
-                            .buttonStyle(.glass)
-                            .padTarget("signIn", isDefault: ringStartsHere, action: signIn)
-                            .padding(.top, 2)
                     }
                     if isSignedIn {
-                        // Consoles already set up keep working; only play over the internet stops.
-                        Button("Sign Out", role: .destructive, action: Pairing.signOut)
+                        // Existing console credentials remain until explicitly forgotten.
+                        Button("Forget Account ID", role: .destructive, action: Pairing.signOut)
                             .buttonStyle(.glass)
                             .padTarget("signOut", action: Pairing.signOut)
                             .padding(.top, 6)
@@ -467,8 +459,21 @@ private struct AccountPage: View {
             } header: {
                 Text("Set up on this \(ThisDevice.name)")
             }
+            Section {
+                Button("Forget All Pairing Credentials…", role: .destructive) { confirmForgetAll = true }
+                if let forgetError { Text(forgetError).foregroundStyle(.red) }
+            }
         }
         .formStyle(.grouped)
+        .confirmationDialog("Forget all local pairings?", isPresented: $confirmForgetAll) {
+            Button("Forget All", role: .destructive) {
+                do { try library.forgetAllPairings(); forgetError = nil }
+                catch { forgetError = error.localizedDescription }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This removes this fork’s console credentials and account ID. Close all game sessions first; you will need to pair again.")
+        }
         .sheet(isPresented: $isSigningIn) {
             PSNSignInSheet {}
         }
@@ -512,7 +517,7 @@ private struct ConsoleLine: View {
         }
         .contextMenu {
             Button("Set Up Again…") { leave(true) { library.pairingTarget = console } }
-            Button("Remove from List", role: .destructive) { library.remove(console.id) }
+            Button("Forget Pairing and Remove", role: .destructive) { library.remove(console.id) }
                 .disabled(!library.canRemove(console.id))
         }
     }
@@ -909,7 +914,7 @@ private struct PrivacyPage: View {
     var body: some View {
         Form {
             Section {
-                Text("Installation and activity analytics are disabled in this fork.")
+                Text("Installation and activity analytics are disabled. Gameplay thumbnails are not captured or stored. Local console pairing keys are kept in the Keychain.")
             }
         }
         .formStyle(.grouped)

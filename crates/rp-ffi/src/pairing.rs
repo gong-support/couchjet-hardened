@@ -106,6 +106,39 @@ pub fn pair_console(host: String, pin: String, account_id: String, keys_dir: Str
     Ok(PairedConsole { nickname: p.nickname, mac, target })
 }
 
+/// Credentials returned directly to the Apple app for Keychain storage; no files are written.
+#[derive(Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PairedCredentials {
+    pub mac: String,
+    pub regist_key: Vec<u8>,
+    pub rp_key: Vec<u8>,
+}
+
+impl std::fmt::Debug for PairedCredentials {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("PairedCredentials { <redacted> }")
+    }
+}
+
+/// Pair a private IPv4/LAN console, returning the keys to the caller without persisting them.
+#[uniffi::export]
+pub fn pair_console_credentials(host: String, pin: String, account_id: String) -> Result<PairedCredentials, PairingError> {
+    let ip: IpAddr = host.parse().map_err(|_| other("invalid LAN IP address"))?;
+    match ip {
+        IpAddr::V4(v4) if v4.is_private() || v4.is_link_local() => {},
+        _ => return Err(other("only private IPv4 or IPv4 link-local addresses are supported")),
+    }
+    let pin = parse_pin(&pin)?;
+    let p = rp_core::pair(ip, pin, &account_id).map_err(|e| match e {
+        rp_core::PairError::Unreachable => PairingError::Unreachable,
+        rp_core::PairError::PinScreenNotOpen => PairingError::PinScreenNotOpen,
+        rp_core::PairError::WrongPin => PairingError::WrongPin,
+        rp_core::PairError::Timeout => PairingError::Timeout,
+        rp_core::PairError::Other(message) => PairingError::Other { message },
+    })?;
+    Ok(PairedCredentials { mac: hex(&p.mac), regist_key: p.regist_key.to_vec(), rp_key: p.rp_key.to_vec() })
+}
+
 /// A paired console's keys, for `EngineConfig`. `Debug` never shows them.
 #[derive(Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ConsoleKeys {
@@ -139,6 +172,13 @@ fn parse_pin(pin: &str) -> Result<u32, PairingError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn local_pairing_rejects_public_ips_before_network_access() {
+        assert!(matches!(pair_console_credentials("8.8.8.8".into(), "12345678".into(), "unused".into()), Err(PairingError::Other { .. })));
+        assert!(matches!(pair_console_credentials("192.168.50.6".into(), "bad".into(), "unused".into()), Err(PairingError::WrongPin)));
+        assert_eq!(format!("{:?}", PairedCredentials { mac: "aabbccddeeff".into(), regist_key: vec![1; 16], rp_key: vec![2; 16] }), "PairedCredentials { <redacted> }");
+    }
 
     #[test]
     fn pin_must_be_eight_digits() {
