@@ -1,0 +1,37 @@
+---
+import ArticleLayout from "../../layouts/ArticleLayout.astro";
+import { getGuides, guidePath } from "../../lib/guides";
+
+const guides = await getGuides();
+const description =
+  "Plain-language guides to playing your PS5 on a Mac, iPad, Android phone or TV: setup, lag, controllers, waking the console and 30 to 60 fps.";
+---
+
+<ArticleLayout
+  title="Couchjet guides: PS5 Remote Play on Mac, iPad and Android"
+  description={description}
+  path="/guides"
+  h1="Guides"
+  published="2026-11-30"
+  modified="2026-11-30"
+  article={false}
+  draft={guides.every((g) => g.data.draft)}
+  breadcrumbs={[{ name: "Couchjet", path: "/" }, { name: "Guides" }]}
+>
+  <p class="text-lead text-ink/92">Setting up and tuning PS5 Remote Play, with the checks we ran and the ones we haven&rsquo;t.</p>
+  <ul class="mt-10 border-t border-ink/10">
+    {
+      guides.map((g) => (
+        <li class="border-b border-ink/10">
+          <a href={guidePath(g.id)} class="group block py-6 !no-underline">
+            <span class="block font-display text-title font-semibold text-ink transition-colors group-hover:text-deep">
+              {g.data.h1}
+              {g.data.draft && <span class="ml-2 text-ui font-normal text-ink/92">(draft)</span>}
+            </span>
+            <span class="mt-1.5 block max-w-[40rem] text-body text-ink/88">{g.data.description}</span>
+          </a>
+        </li>
+      ))
+    }
+  </ul>
+</ArticleLayout>

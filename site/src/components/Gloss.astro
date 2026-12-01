@@ -1,0 +1,19 @@
+---
+interface Props {
+  /** The room's lights, 0 to 1, as the app's `lit`. */
+  lit?: number;
+  class?: string;
+}
+const { lit = 1, class: className = "" } = Astro.props;
+---
+
+<canvas data-gloss data-lit={lit} class:list={["gloss absolute inset-0 h-full w-full", className]} aria-hidden="true"></canvas>
+
+<script>
+  import { startGloss } from "../lib/gloss";
+  document.querySelectorAll<HTMLCanvasElement>("canvas[data-gloss]").forEach((canvas) => {
+    if (canvas.dataset.started) return;
+    canvas.dataset.started = "true";
+    if (canvas.parentElement) startGloss(canvas, canvas.parentElement);
+  });
+</script>

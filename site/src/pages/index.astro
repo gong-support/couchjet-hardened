@@ -1,0 +1,263 @@
+---
+import { Layers2, Zap, CodeXml, Gamepad2, MousePointerClick, PictureInPicture2, CirclePlay, TriangleAlert, ArrowRightLeft } from "@lucide/astro";
+import { Image } from "astro:assets";
+import SiteFooter from "../components/SiteFooter.astro";
+import Base from "../layouts/Base.astro";
+import Hero from "../components/Hero.astro";
+import Faq from "../components/Faq.astro";
+import stream from "../assets/mac-game.webp";
+import { faqSchema, softwareSchema } from "../lib/schema";
+
+const schema = [softwareSchema(), faqSchema()];
+
+const small = [
+  {
+    title: "GTA\u00a06 at 60 fps",
+    body: "Smoother motion draws a new frame between every two the console sends. It sits out at scene cuts and menus.",
+    icon: Layers2,
+    anim: "layers",
+  },
+  {
+    title: "Fast, because it is Rust",
+    body: "A frame reaches the screen in under 5\u00a0ms. No web layers, no garbage-collector pauses, no extra copies of the picture. Our 60 fps test run dropped no frames.",
+    icon: Zap,
+    anim: "zap",
+  },
+  {
+    title: "Free and open",
+    body: "No subscription, no ads, no account with us. Anyone can read the code.",
+    icon: CodeXml,
+    anim: "code",
+  },
+  {
+    title: "Your controller, all of it",
+    body: "Rumble and adaptive triggers on DualSense. Xbox pads work too.",
+    icon: Gamepad2,
+    anim: "pad",
+  },
+  {
+    title: "Keyboard, mouse and touch",
+    body: "No pad nearby? Turn on the keyboard and mouse, or play with on-screen touch controls.",
+    icon: MousePointerClick,
+    anim: "click",
+  },
+  {
+    title: "Play while you work",
+    body: "Picture in Picture shrinks the game to a window over every app. The controller keeps working.",
+    icon: PictureInPicture2,
+    anim: "pip",
+  },
+  {
+    title: "A sharper picture",
+    body: "1080p at up to 50 Mbps, efficient H.265 and HDR on HDR screens. Filters for banding, soft edges and upscaling.",
+    icon: CirclePlay,
+    anim: "play",
+  },
+  {
+    title: "Knows when something is wrong",
+    body: "A check before every game gives a plain verdict and a fix. On a weak network it drops quality instead of freezing.",
+    icon: TriangleAlert,
+    anim: "alert",
+  },
+  {
+    title: "More settings",
+    body: "Picture modes, HDR and quality switchable mid-game, remap any button per controller, mouse speed, stick drift check, live stats.",
+    icon: ArrowRightLeft,
+    anim: "swap",
+  },
+];
+
+const both = [
+  "Streams your own PS5 or PS4 over home Wi-Fi",
+  "Wakes the console from rest mode",
+  "DualSense and DualShock\u00a04 controllers",
+  "Microphone for party chat on Mac",
+];
+const only = [
+  "Frame generation: 30 fps games shown at 60",
+  "Picture in Picture over your other apps",
+  "Keyboard and mouse as your controller",
+  "Android TV, on top of Mac, iPad and Android phone",
+  "More controllers: Xbox pads, and remap any button",
+];
+---
+
+<Base
+  title="Couchjet: free PS5 Remote Play for Mac, iPad and Android"
+  description="Couchjet is a free, open-source PS5 Remote Play app. Stream your own console over home Wi-Fi to a Mac, iPad, Android phone or TV, with Smoother motion."
+  schema={schema}
+>
+  <Hero />
+
+  <main>
+    <section id="play" class="band relative pb-0">
+      <div class="wrap">
+        <h2 class="max-w-[52rem] font-display text-h2 font-bold tracking-heading text-ink">
+          30 on the console.<br /><span class="text-orange">60 on your Mac.</span>
+        </h2>
+        <p class="mt-6 max-w-[40rem] text-lead text-pretty text-ink/92">
+          Couchjet is a free, open-source Remote Play app for the PS5. Someone else on the TV, or the console in another room? Keep playing. GTA&nbsp;6 runs at 30 fps on the console; Smoother motion shows it at 60. It adds a little delay, so turn it off for competitive games. <a href="/guides/ps5-remote-play-on-mac" class="text-deep underline decoration-from-font underline-offset-[0.18em]">Set up PS5 Remote Play on Mac</a>.
+        </p>
+      </div>
+      <div class="wrap mt-[clamp(2rem,4vw,3.5rem)]">
+        <div class="ipad">
+          <div class="ipad-body">
+            <div class="ipad-bezel">
+              <span class="ipad-camera" aria-hidden="true"></span>
+              <div class="ipad-screen">
+                <Image
+                  src={stream}
+                  alt="GTA 6 streaming in Couchjet, quick menu open: 66 fps, 4 ms delay, 7.4 Mbps, time spent on each frame, and the quality menu"
+                  widths={[800, 1280, 1760, 2557]}
+                  sizes="(min-width: 1440px) 1152px, 100vw"
+                />
+                <span class="ipad-glare" aria-hidden="true"></span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="features" class="band mt-[clamp(4rem,10vh,7rem)] bg-black" style="--color-ink: #fff">
+      <div class="wrap">
+        <div>
+          <h2 class="max-w-[40rem] font-display text-h2 font-bold tracking-heading text-ink">
+            Everything the console does. Nothing in the way.
+          </h2>
+          <p class="mt-6 max-w-[40rem] text-lead text-ink/92">
+            Couchjet streams your own PS5 over home Wi-Fi with Smoother motion, full DualSense support and a check before each session that says what to fix. Every frame stays fast and your controller works like it should.
+          </p>
+        </div>
+
+        <div class="mt-[clamp(3rem,8vh,6rem)] grid grid-cols-1 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
+          {
+            small.map((f) => (
+              <article class="feat py-6 pr-8" data-anim={f.anim}>
+                <f.icon size={32} stroke-width={1.75} class="text-ink" aria-hidden="true" />
+                <h3 class="mt-5 font-display text-title font-semibold text-ink">{f.title}</h3>
+                <p class="mt-2 max-w-[22rem] text-body text-ink/88">{f.body}</p>
+              </article>
+            ))
+          }
+        </div>
+      </div>
+    </section>
+
+    <section id="compare" class="band">
+      <div class="wrap">
+        <h2 class="max-w-[52rem] font-display text-h2 font-bold tracking-heading text-ink">
+          Couchjet vs. PlayStation Remote Play
+        </h2>
+        <p class="mt-6 max-w-[40rem] text-lead text-ink/92">
+          Everything Sony&rsquo;s PS Remote Play app does for your own console, and more it doesn&rsquo;t: frame generation (Smoother motion), Picture in Picture, keyboard and mouse, Xbox pads and button remapping. All free.
+        </p>
+
+        <table class="compare mt-[clamp(2rem,5vh,3.5rem)] w-full table-fixed border-collapse text-left">
+          <colgroup>
+            <col />
+            <col class="w-[5.5rem] sm:w-[10rem]" />
+            <col class="w-[5.5rem] sm:w-[10rem]" />
+          </colgroup>
+          <thead>
+            <tr>
+              <th scope="col" class="compare-head"><span class="sr-only">Feature</span></th>
+              <th scope="col" class="compare-head px-1 pt-5 pb-4 text-center align-bottom text-ink/90">
+                <svg class="mx-auto mb-2" viewBox="0 0 24 24" width="26" height="26" fill="currentColor" aria-hidden="true"><path d="M8.984 2.596v17.547l3.915 1.261V6.688c0-.69.304-1.151.794-.991.636.18.76.814.76 1.505v5.875c2.441 1.193 4.362-.002 4.362-3.152 0-3.237-1.126-4.675-4.438-5.827-1.307-.448-3.728-1.186-5.39-1.502zm4.656 16.241l6.296-2.275c.715-.258.826-.625.246-.818-.586-.192-1.637-.139-2.357.123l-4.205 1.5V14.98l.24-.085s1.201-.42 2.913-.615c1.696-.18 3.785.03 5.437.661 1.848.601 2.04 1.472 1.576 2.072-.465.6-1.622 1.036-1.622 1.036l-8.544 3.107V18.86zM1.807 18.6c-1.9-.545-2.214-1.668-1.352-2.32.801-.586 2.16-1.052 2.16-1.052l5.615-2.013v2.313L4.205 17c-.705.271-.825.632-.239.826.586.195 1.637.15 2.343-.12L8.247 17v2.074c-.12.03-.256.044-.39.073-1.939.331-3.996.196-6.038-.479z"/></svg>
+                <span class="block text-caption leading-tight font-semibold sm:text-body">PS Remote Play</span>
+              </th>
+              <th scope="col" class="compare-head win-head rounded-t-2xl px-1 pt-5 pb-4 text-center align-bottom text-orange">
+                <span class="block font-logo text-h3 leading-none tracking-logo uppercase sm:text-[2.25rem]">Couchjet</span>
+              </th>
+              </tr>
+          </thead>
+          <tbody>
+            <tr><th scope="rowgroup" class="pt-10 pb-4 text-left font-display text-h3 font-semibold tracking-heading text-ink">In both</th><td></td><td class="win"></td></tr>
+            {both.map((f) => (
+              <tr class="border-t border-ink/12">
+                <th scope="row" class="py-5 pr-4 text-body font-normal text-ink">{f}</th>
+                <td class="text-center"><svg class="mx-auto text-ink/92" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Yes"><path d="M5 12.8l4.4 4.4L19 7.4"/></svg></td>
+                <td class="win text-center"><svg class="mx-auto text-orange" viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Yes"><path d="M5 12.8l4.4 4.4L19 7.4"/></svg></td>
+              </tr>
+            ))}
+            <tr><th scope="rowgroup" class="pt-[4.5rem] pb-4 text-left font-display text-h3 font-semibold tracking-heading text-ink">Only in Couchjet</th><td></td><td class="win"></td></tr>
+            {only.map((f) => (
+              <tr class="border-t border-ink/12">
+                <th scope="row" class="py-5 pr-4 text-body font-normal text-ink">{f}</th>
+                <td class="text-center"><span class="text-[1.25rem] leading-none text-ink/55" role="img" aria-label="Not listed">&ndash;</span></td>
+                <td class="win text-center"><svg class="mx-auto text-orange" viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Yes"><path d="M5 12.8l4.4 4.4L19 7.4"/></svg></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+
+        <p class="mt-10 max-w-[30rem] text-caption text-ink/90">
+          The Sony column follows what PlayStation&rsquo;s Remote Play pages for PC and Mac list, read on 30&nbsp;November 2026. A dash means the pages don&rsquo;t list it. Features marked new in Couchjet have passed automated checks but not yet hands-on play. Couchjet is not affiliated with Sony Interactive Entertainment.
+        </p>
+      </div>
+    </section>
+
+    <Faq />
+  </main>
+
+  <SiteFooter />
+</Base>
+
+<script>
+  // Tilt the iPad toward the pointer. Mouse-class pointers only, and not with reduced motion.
+  const ipad = document.querySelector<HTMLElement>(".ipad");
+  if (ipad && matchMedia("(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)").matches) {
+    const max = { x: 1, y: 1.6 };
+    ipad.addEventListener("pointermove", (e) => {
+      const r = ipad.getBoundingClientRect();
+      const nx = ((e.clientX - r.left) / r.width) * 2 - 1;
+      const ny = ((e.clientY - r.top) / r.height) * 2 - 1;
+      ipad.style.setProperty("--rx", `${(-ny * max.x).toFixed(2)}deg`);
+      ipad.style.setProperty("--ry", `${(nx * max.y).toFixed(2)}deg`);
+      ipad.style.setProperty("--gx", `${((nx + 1) * 50).toFixed(1)}%`);
+      ipad.style.setProperty("--gy", `${((ny + 1) * 50).toFixed(1)}%`);
+    });
+    ipad.addEventListener("pointerleave", () => {
+      for (const k of ["--rx", "--ry", "--gx", "--gy"]) ipad.style.removeProperty(k);
+    });
+  }
+</script>
+
+<style is:global>
+  /* iPad Pro bezel and corner proportions; body is wider than a real 4:3 iPad so the whole 16:9 game frame fits with no crop and no bars; all sizes in cqw so it scales as one object. */
+  .ipad { container-type: inline-size; width: 100%; perspective: 2400px; }
+  .ipad-body {
+    transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+    transition: transform 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+    will-change: transform;
+    aspect-ratio: 100 / 58.25;
+    padding: 0.3cqw;
+    border-radius: 3.4cqw;
+    background: linear-gradient(160deg, #6b6c70 0%, #2c2d30 18%, #1b1c1e 60%, #3a3b3f 100%);
+    box-shadow: 0 1.4cqw 1.8cqw -1.1cqw rgb(14 16 24 / 0.45), 0 0.25cqw 0.5cqw rgb(14 16 24 / 0.22);
+  }
+  .ipad-bezel { position: relative; height: 100%; box-sizing: border-box; padding: 2cqw; border-radius: 3.1cqw; background: #050506; }
+  .ipad-camera {
+    position: absolute; top: 0.78cqw; left: 50%; width: 0.62cqw; height: 0.62cqw; translate: -50% 0; border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #3b4254 0%, #0d0f16 45%, #020203 100%);
+  }
+  .ipad-screen { position: relative; height: 100%; overflow: hidden; border-radius: 1.3cqw; background: #000; }
+  .ipad-screen img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .ipad-glare { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(70% 90% at var(--gx, 12%) var(--gy, 0%), rgb(255 255 255 / 0.07), rgb(255 255 255 / 0) 70%); }
+  /* Icon strokes that travel past the 24-unit viewBox on hover must not be clipped by the svg box. */
+  .feat svg { overflow: visible; }
+  @media (prefers-reduced-motion: no-preference) {
+    .feat svg, .feat svg * { transform-box: fill-box; transform-origin: center; transition: transform 0.3s cubic-bezier(0.165, 0.84, 0.44, 1); }
+    .feat[data-anim="layers"]:hover svg > :first-child { transform: translateY(-2.5px); }
+    .feat[data-anim="layers"]:hover svg > :last-child { transform: translateY(2.5px); }
+    .feat[data-anim="zap"]:hover svg { transform: scale(1.18) rotate(-10deg); }
+    .feat[data-anim="code"]:hover svg { transform: scaleX(1.18); }
+    .feat[data-anim="pad"]:hover svg { transform: rotate(-8deg) scale(1.08); }
+    .feat[data-anim="click"]:hover svg { transform: scale(1.15) translate(1px, 1px); }
+    .feat[data-anim="pip"]:hover svg > :last-child { transform: translate(-3px, -2px); }
+    .feat[data-anim="play"]:hover svg { transform: scale(1.14); }
+    .feat[data-anim="alert"]:hover svg { animation: shake 0.5s ease-in-out; }
+    .feat[data-anim="swap"]:hover svg { transform: scaleX(-1); }
+  }
+  @keyframes shake { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-10deg); } 75% { transform: rotate(10deg); } }
+</style>

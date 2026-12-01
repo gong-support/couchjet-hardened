@@ -1,0 +1,56 @@
+---
+import { Image } from "astro:assets";
+import poster from "../assets/poster.jpg";
+import DownloadMenu from "./DownloadMenu.astro";
+import Gloss from "./Gloss.astro";
+---
+
+<section id="top">
+<svg width="0" height="0" class="absolute" aria-hidden="true" focusable="false">
+  <filter id="lg-refract" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+    <feImage href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'><defs><linearGradient id='g'><stop offset='0' stop-color='rgb(255,0,0)'/><stop offset='.14' stop-color='rgb(128,0,0)'/><stop offset='.86' stop-color='rgb(128,0,0)'/><stop offset='1' stop-color='rgb(0,0,0)'/></linearGradient></defs><rect width='100' height='100' fill='url(%23g)'/></svg>" x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="mx" />
+    <feImage href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'><defs><linearGradient id='g' x2='0' y2='1'><stop offset='0' stop-color='rgb(0,255,0)'/><stop offset='.3' stop-color='rgb(0,128,0)'/><stop offset='.7' stop-color='rgb(0,128,0)'/><stop offset='1' stop-color='rgb(0,0,0)'/></linearGradient></defs><rect width='100' height='100' fill='url(%23g)'/></svg>" x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="my" />
+    <feComposite in="mx" in2="my" operator="arithmetic" k2="1" k3="1" result="map" />
+    <feDisplacementMap in="SourceGraphic" in2="map" scale="30" xChannelSelector="R" yChannelSelector="G" result="dr" />
+    <feDisplacementMap in="SourceGraphic" in2="map" scale="38" xChannelSelector="R" yChannelSelector="G" result="dg" />
+    <feDisplacementMap in="SourceGraphic" in2="map" scale="46" xChannelSelector="R" yChannelSelector="G" result="db" />
+    <feColorMatrix in="dr" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="r" />
+    <feColorMatrix in="dg" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="g" />
+    <feColorMatrix in="db" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="b" />
+    <feBlend in="r" in2="g" mode="screen" result="rg" />
+    <feBlend in="rg" in2="b" mode="screen" />
+  </filter>
+</svg>
+
+  <!-- The app's library: near-black ink, the light on the right, the copy centred. -->
+  <div class="relative isolate flex min-h-[max(44rem,100svh)] flex-col justify-center overflow-hidden bg-[#030509]">
+    <!-- Poster: a crop of the real app window. Shows until the shader draws, and when WebGL2 is missing. -->
+    <div class="absolute inset-0 -z-10">
+      <Image
+        src={poster}
+        alt=""
+        widths={[1280, 1920, 2560]}
+        sizes="100vw"
+        loading="eager"
+        fetchpriority="high"
+        class="absolute inset-0 -z-10 h-full w-full object-cover object-top"
+      />
+      <Gloss />
+    </div>
+
+    <nav class="wrap absolute top-5 left-1/2 flex -translate-x-1/2 items-center justify-between py-2.5">
+      <a href="#top" class="font-logo text-logo tracking-logo text-white uppercase">Couchjet</a>
+      <DownloadMenu />
+    </nav>
+
+    <div class="wrap flex flex-col items-center text-center">
+      <h1 class="max-w-[14ch] font-display text-balance text-display font-semibold tracking-display text-white">
+        Remote Play, done properly.
+      </h1>
+      <p class="mx-auto mt-5 max-w-[34rem] text-lead text-pretty text-white/90">
+        Fast, written in Rust. A sharper picture. Far more settings. Your PS5 on any Mac, iPad, phone or TV, free and open source. GTA&nbsp;6 at 60 fps, not 30.
+      </p>
+      <DownloadMenu class="mt-7" align="center" />
+    </div>
+  </div>
+</section>

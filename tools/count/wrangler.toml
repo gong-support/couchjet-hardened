@@ -1,0 +1,7 @@
+name = "couchjet-count"
+main = "worker.js"
+compatibility_date = "2026-11-29"
+
+[[analytics_engine_datasets]]
+binding = "COUNTS"
+dataset = "couchjet_counts"

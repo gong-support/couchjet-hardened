@@ -1,0 +1,181 @@
+//! PSN sign-in. `fetch_account_id` is the one-off form that pairing needs; `Account` keeps
+//! the sign-in (for play away from home) and lists the account's consoles.
+//!
+//! Tokens never leave this crate. They are never logged or returned, and rest only in the
+//! macOS Keychain (`Account`); `fetch_account_id` does not store them at all.
+
+mod account;
+mod devices;
+pub mod holepunch;
+mod http;
+mod push;
+mod remote;
+mod store;
+
+pub use account::{Account, SignedIn};
+pub use devices::PsnConsole;
+pub use remote::{Punched, RegistSecret, Remote};
+
+use base64::{Engine as _, engine::general_purpose::STANDARD};
+
+const CLIENT_ID: &str = "ba495a24-818c-472b-b12d-ff231c1b5745";
+const CLIENT_SECRET: &str = "mvaiZkRsAsI1IBkY";
+const TOKEN_URL: &str = "https://auth.api.sonyentertainmentnetwork.com/2.0/oauth/token";
+pub const REDIRECT_URL: &str = "https://remoteplay.dl.playstation.net/remoteplay/redirect";
+const SCOPE: &str = "psn:clientapp referenceDataService:countryConfig.read \
+pushNotification:webSocket.desktop.connect sessionManager:remotePlaySession.system.update";
+
+#[derive(Debug)]
+pub enum Error {
+    NoCode,
+    Http(String),
+    /// PSN answered with this HTTP status.
+    Status(u16),
+    BadResponse(&'static str),
+    /// No sign-in is saved.
+    NotSignedIn,
+    /// Sony no longer accepts the saved sign-in; the person must sign in again.
+    SignInExpired,
+    /// The Keychain refused or failed.
+    Store(String),
+    /// Reaching the console through PSN did not work out; says why in plain words.
+    Remote(&'static str),
+    /// A `Status`, `Http` or `BadResponse` from one of the requests that set up play through
+    /// PSN, with the request named: "push host", "push socket", "create session", "start" or
+    /// "message". The name is fixed text, never an id, token or address.
+    At(&'static str, Box<Error>),
+}
+
+impl Error {
+    /// Names the request a request error came from. Sign-in and Keychain errors are about the
+    /// account, not the request, and stay as they are.
+    pub(crate) fn at(self, step: &'static str) -> Error {
+        match self {
+            Error::Status(_) | Error::Http(_) | Error::BadResponse(_) => Error::At(step, Box::new(self)),
+            e => e,
+        }
+    }
+}
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Error::NoCode => write!(f, "no `code=` found; paste the full redirect URL"),
+            Error::Http(e) => write!(f, "PSN request failed: {e}"),
+            Error::Status(code) => write!(f, "PSN request failed: http status: {code}"),
+            Error::BadResponse(what) => write!(f, "unexpected PSN response: {what}"),
+            Error::NotSignedIn => write!(f, "not signed in to PSN"),
+            Error::SignInExpired => write!(f, "the PSN sign-in has expired; sign in again"),
+            Error::Store(e) => write!(f, "Keychain: {e}"),
+            Error::Remote(why) => f.write_str(why),
+            Error::At(step, e) => write!(f, "{step}: {e}"),
+        }
+    }
+}
+
+impl std::error::Error for Error {}
+
+/// The URL to open in a browser. After sign-in Sony redirects to
+/// `REDIRECT_URL?code=...`; that page may show an error, which is fine,
+/// because only the address bar matters.
+pub fn login_url() -> String {
+    format!(
+        "https://auth.api.sonyentertainmentnetwork.com/2.0/oauth/authorize\
+         ?service_entity=urn:service-entity:psn&response_type=code&client_id={CLIENT_ID}\
+         &redirect_uri={REDIRECT_URL}&scope={}&request_locale=en_US&ui=pr&service_logo=ps\
+         &layout_type=popup&smcid=remoteplay&prompt=always&PlatformPrivacyWs1=minimal",
+        SCOPE.replace(' ', "%20")
+    )
+}
+
+/// Accepts either the full redirect URL or the bare code.
+pub fn extract_code(input: &str) -> Result<String, Error> {
+    let s = input.trim();
+    let code = if s.contains(['/', '?', '=', ' ']) {
+        // Only the exact `code` query parameter; `error_code=` and friends don't count.
+        let query = s.split_once('?').map_or(s, |(_, q)| q);
+        let query = query.split('#').next().unwrap_or("");
+        query.split('&').find_map(|kv| kv.strip_prefix("code=")).unwrap_or("")
+    } else {
+        s
+    };
+    if code.is_empty() { Err(Error::NoCode) } else { Ok(code.to_owned()) }
+}
+
+/// Remote Play's account ID: the numeric PSN user_id as 8 bytes little-endian, base64.
+pub fn account_id_from_user_id(user_id: u64) -> String {
+    STANDARD.encode(user_id.to_le_bytes())
+}
+
+/// HTTP agent that verifies TLS with the OS trust store. The bundled
+/// webpki-roots verifier rejects servers that send only their leaf certificate
+/// (`UnknownIssuer`); on macOS, iOS and Windows the OS verifier fetches the missing
+/// intermediates. On Linux it falls back to webpki over the system CA bundle, so
+/// leaf-only chains still fail there. Like a browser, it also trusts user- or
+/// MDM-installed roots, so a local interception CA can see the OAuth exchange.
+fn agent() -> ureq::Agent {
+    use ureq::tls::{RootCerts, TlsConfig};
+    ureq::Agent::config_builder()
+        .timeout_global(Some(std::time::Duration::from_secs(20)))
+        // The account lookup carries the access token in the URL path: never let a redirect
+        // or a typo send it over plain HTTP.
+        .https_only(true)
+        .tls_config(TlsConfig::builder().root_certs(RootCerts::PlatformVerifier).build())
+        .build()
+        .new_agent()
+}
+
+/// The same trust as [`agent`], for the one connection that is not HTTPS through ureq (the
+/// push WebSocket): the OS verifier decides. Kept here so the TLS policy is in one place.
+fn tls_config() -> Result<std::sync::Arc<rustls::ClientConfig>, rustls::Error> {
+    use rustls_platform_verifier::ConfigVerifierExt as _;
+    rustls::ClientConfig::with_platform_verifier().map(std::sync::Arc::new)
+}
+
+/// Exchanges the sign-in code for a token, looks up `user_id`, and returns the account ID.
+/// Nothing is saved; use `Account::sign_in` to stay signed in.
+pub fn fetch_account_id(code: &str) -> Result<String, Error> {
+    fetch_signed_in(code).map(|who| who.account_id)
+}
+
+/// As [`fetch_account_id`], with the PSN online ID too, for an app to show who signed in.
+pub fn fetch_signed_in(code: &str) -> Result<SignedIn, Error> {
+    account::exchange(&http::Ureq::new(), code, 0).map(|(_, who)| who)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn account_id_is_le_base64() {
+        // 0x0102030405060708 → bytes 08 07 06 05 04 03 02 01
+        assert_eq!(account_id_from_user_id(0x0102030405060708), "CAcGBQQDAgE=");
+        assert_eq!(STANDARD.decode(account_id_from_user_id(42)).unwrap(), 42u64.to_le_bytes());
+    }
+
+    #[test]
+    fn extracts_code_from_url_or_bare() {
+        assert_eq!(extract_code(&format!("{REDIRECT_URL}?code=AbC123&cid=x")).unwrap(), "AbC123");
+        assert_eq!(extract_code("  v3_AbC  ").unwrap(), "v3_AbC");
+        assert!(extract_code(REDIRECT_URL).is_err());
+        assert!(extract_code("").is_err());
+        assert!(extract_code(&format!("{REDIRECT_URL}?error_code=4165&error=access_denied")).is_err());
+        assert_eq!(extract_code(&format!("{REDIRECT_URL}?error_code=1&code=Real#frag")).unwrap(), "Real");
+    }
+
+    /// Network test: `cargo test -p rp-psn -- --ignored`.
+    #[test]
+    #[ignore]
+    fn agent_accepts_leaf_only_chain() {
+        let r = agent().get("https://incomplete-chain.badssl.com/").call();
+        assert!(r.is_ok(), "OS verifier should fetch the missing intermediate: {r:?}");
+    }
+
+    #[test]
+    fn login_url_has_no_raw_spaces() {
+        let u = login_url();
+        assert!(!u.contains(' '));
+        assert!(u.contains(CLIENT_ID));
+    }
+}

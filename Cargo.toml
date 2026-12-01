@@ -1,0 +1,13 @@
+[workspace]
+resolver = "3"
+members = ["crates/rp-proto", "crates/rp-cli", "crates/rp-psn", "crates/rp-net", "crates/rp-media", "crates/rp-mic", "crates/rp-ffi", "crates/rp-core", "crates/rp-audio"]
+
+[workspace.package]
+edition = "2024"
+license = "AGPL-3.0-only"
+version = "0.1.0"
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+panic = "abort"

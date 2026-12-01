@@ -1,0 +1,137 @@
+package dev.couchjet.android
+
+import android.content.Context
+import android.content.SharedPreferences
+
+/** The most rows a console streams. A PS5 Pro refuses 1440p, so 1080 is the cap (as on the Apple apps). */
+const val MAX_ROWS = 1080
+
+/** The Picture setting. Automatic fits the picture to the screen. */
+enum class Quality(val title: String) {
+    Auto("Automatic"),
+    Sharp("Sharpest"),
+    Balanced("Balanced"),
+    Light("Smoothest on slow Wi-Fi");
+
+    /** Rows to ask for. Sharpest and Balanced both ask for the most and differ only in [highQuality]. */
+    fun rows(fit: Int): Int = when (this) {
+        Auto -> fit
+        Sharp, Balanced -> MAX_ROWS
+        Light -> 540
+    }
+
+    /** The engine's higher bitrate at 1080p. */
+    val highQuality: Boolean get() = this == Sharp
+}
+
+/**
+ * Smallest stream size that covers the 16:9 picture the screen shows, in pixels. Downscaling looks
+ * better than upscaling. The picture is as large as fits, so a phone's long edge sets it.
+ */
+fun fitRows(widthPx: Int, heightPx: Int): Int {
+    val long = maxOf(widthPx, heightPx)
+    val short = minOf(widthPx, heightPx)
+    val pictureWidth = minOf(long, short * 16 / 9)
+    val pictureRows = pictureWidth * 9 / 16
+    return listOf(540, 720, MAX_ROWS).firstOrNull { it >= pictureRows } ?: MAX_ROWS
+}
+
+/** What a stream asks the console for: the picture part of the engine config. */
+data class Picture(val height: Int, val fps: Int, val hdr: Boolean, val highQuality: Boolean)
+
+/**
+ * The app's settings, in the shared "couchjet" preferences. The button symbols live under the key
+ * TouchControls already uses ([GLYPHS_KEY]), so the picker there and the one in Settings agree.
+ * StreamActivity reads everything once, when a stream starts.
+ */
+class AppSettings(private val prefs: SharedPreferences, private val tv: Boolean = false) {
+    var quality: Quality
+        get() = Quality.entries.firstOrNull { it.name == prefs.getString(QUALITY, null) } ?: Quality.Auto
+        set(v) = prefs.edit().putString(QUALITY, v.name).apply()
+
+    /** 60 or 30. */
+    var frameRate: Int
+        get() = if (prefs.getInt(FRAME_RATE, 60) == 30) 30 else 60
+        set(v) = prefs.edit().putInt(FRAME_RATE, if (v == 30) 30 else 60).apply()
+
+    /** Only asked for when the screen shows HDR. Off until an HDR stream is proven on a phone. */
+    var hdr: Boolean
+        get() = prefs.getBoolean(HDR, false)
+        set(v) = prefs.edit().putBoolean(HDR, v).apply()
+
+    /** Shows a 30 fps game at 60 with made-up frames in between. Off by default: it adds delay. */
+    var smootherMotion: Boolean
+        get() = prefs.getBoolean(SMOOTHER_MOTION, false)
+        set(v) = prefs.edit().putBoolean(SMOOTHER_MOTION, v).apply()
+
+    var haptics: Boolean
+        get() = prefs.getBoolean(HAPTICS, true)
+        set(v) = prefs.edit().putBoolean(HAPTICS, v).apply()
+
+    /** Always off on a TV: there is no touchscreen to put them on. */
+    var touchControls: Boolean
+        get() = !tv && prefs.getBoolean(TOUCH_CONTROLS, true)
+        set(v) = prefs.edit().putBoolean(TOUCH_CONTROLS, v).apply()
+
+    /** What each controller button sends in a game; saved under [ButtonMap.PREFIX]. */
+    var buttonMap: ButtonMap
+        get() = ButtonMap.load(prefs)
+        set(v) = v.save(prefs)
+
+    var glyphs: Glyphs
+        get() = if (prefs.getString(GLYPHS_KEY, null) == Glyphs.Xbox.name) Glyphs.Xbox else Glyphs.PlayStation
+        set(v) = prefs.edit().putString(GLYPHS_KEY, v.name).apply()
+
+    /** Game volume, 0..1. */
+    var volume: Float
+        get() = prefs.getFloat(VOLUME, 1f).takeUnless { it.isNaN() }?.coerceIn(0f, 1f) ?: 1f
+        set(v) = prefs.edit().putFloat(VOLUME, v.coerceIn(0f, 1f)).apply()
+
+    var muted: Boolean
+        get() = prefs.getBoolean(MUTED, false)
+        set(v) = prefs.edit().putBoolean(MUTED, v).apply()
+
+    var updateMode: UpdateMode
+        get() = UpdateMode.entries.firstOrNull { it.name == prefs.getString(UPDATE_MODE, null) } ?: UpdateMode.Ask
+        set(v) = prefs.edit().putString(UPDATE_MODE, v.name).apply()
+
+    /** When the update feed was last read, in ms since 1970. */
+    var lastUpdateCheck: Long
+        get() = prefs.getLong(UPDATE_CHECKED, 0)
+        set(v) = prefs.edit().putLong(UPDATE_CHECKED, v).apply()
+
+    /** The newest version code the person said Not now to; the prompt waits for a newer one. */
+    var skippedUpdate: Long
+        get() = prefs.getLong(UPDATE_SKIPPED, 0)
+        set(v) = prefs.edit().putLong(UPDATE_SKIPPED, v).apply()
+
+    /** The anonymous install count (Count.kt). On unless turned off. */
+    var countInstall: Boolean
+        get() = prefs.getBoolean(COUNT_INSTALL, true)
+        set(v) = prefs.edit().putBoolean(COUNT_INSTALL, v).apply()
+
+    /**
+     * [fit] is [fitRows] for this screen; [displayHdr] is whether it can show HDR.
+     * TODO: Apple also requires a PS5 for HDR; gate on the console model once the library
+     * (b5's Library.kt) knows it.
+     */
+    fun picture(fit: Int, displayHdr: Boolean) =
+        Picture(quality.rows(fit), frameRate, hdr && displayHdr, quality.highQuality)
+
+    companion object {
+        private const val QUALITY = "picture.quality"
+        private const val FRAME_RATE = "picture.frameRate"
+        private const val HDR = "picture.hdr"
+        private const val SMOOTHER_MOTION = "picture.smootherMotion"
+        private const val HAPTICS = "controls.haptics"
+        private const val TOUCH_CONTROLS = "controls.touch"
+        private const val VOLUME = "sound.volume"
+        private const val MUTED = "sound.muted"
+        private const val UPDATE_MODE = "updates.mode"
+        private const val UPDATE_CHECKED = "updates.checked"
+        private const val UPDATE_SKIPPED = "updates.skipped"
+        internal const val COUNT_INSTALL = "privacy.countInstall"
+
+        fun of(context: Context) = AppSettings(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE), context.isTv)
+    }
+}

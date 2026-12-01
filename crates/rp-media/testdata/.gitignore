@@ -1,0 +1,4 @@
+# Too big to commit; regenerate with `make_clips.sh --large`.
+clip_1080p60.h265
+# Optional real console capture for tests/decode.rs (or set RP_MEDIA_CAPTURE).
+capture.h265

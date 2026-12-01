@@ -1,0 +1,28 @@
+---
+import { render } from "astro:content";
+import ArticleLayout from "../../layouts/ArticleLayout.astro";
+import { getGuides, guidePath } from "../../lib/guides";
+
+export async function getStaticPaths() {
+  const guides = await getGuides();
+  return guides.map((entry) => ({ params: { id: entry.id }, props: { entry } }));
+}
+
+const { entry } = Astro.props;
+const g = entry.data;
+const { Content } = await render(entry);
+---
+
+<ArticleLayout
+  title={g.title}
+  description={g.description}
+  path={guidePath(entry.id)}
+  h1={g.h1}
+  published={g.published}
+  modified={g.modified}
+  author={g.author}
+  draft={g.draft}
+  breadcrumbs={[{ name: "Couchjet", path: "/" }, { name: "Guides", path: "/guides" }, { name: g.h1 }]}
+>
+  <Content />
+</ArticleLayout>

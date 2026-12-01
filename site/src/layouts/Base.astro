@@ -1,0 +1,53 @@
+---
+import { abs } from "../config";
+import "../styles/global.css";
+
+interface Props {
+  title: string;
+  description: string;
+  /** Absolute canonical URL. Defaults to the current path. */
+  canonical?: string;
+  ogType?: "website" | "article";
+  /** JSON-LD objects, one script each. */
+  schema?: (object | null)[];
+  noindex?: boolean;
+}
+const { title, description, canonical: canonicalProp, ogType = "website", schema = [], noindex = false } = Astro.props;
+const canonical = canonicalProp ?? abs(Astro.url.pathname.replace(/(\/index)?(\.html)?$/, ""));
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#ffffff" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content={ogType} />
+    <meta property="og:image" content={abs("/og/og.jpg")} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:video" content={abs("/og/og.mp4")} />
+    <meta property="og:video:type" content="video/mp4" />
+    <meta property="og:video:width" content="1200" />
+    <meta property="og:video:height" content="630" />
+    <meta property="og:site_name" content="Couchjet" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={abs("/og/og.jpg")} />
+    <link rel="canonical" href={canonical} />
+    <meta property="og:url" content={canonical} />
+    <meta name="robots" content={noindex ? "noindex, follow" : "max-image-preview:large, max-snippet:-1"} />
+    {schema.filter((s): s is object => s !== null).map((s) => <script type="application/ld+json" is:inline set:html={JSON.stringify(s)} />)}
+  </head>
+  <body class="min-h-svh text-ink antialiased">
+    <slot />
+    <script>
+      import "../scripts/analytics";
+    </script>
+  </body>
+</html>

@@ -1,0 +1,6 @@
+{
+  "access_token": "FIXTURE-ACCESS-2",
+  "token_type": "bearer",
+  "refresh_token": "FIXTURE-REFRESH-2",
+  "expires_in": 3599
+}

@@ -1,0 +1,55 @@
+---
+import { downloadUrl, sourceUrl } from "../config";
+
+const year = new Date().getFullYear();
+
+const links = [
+  { href: "/#features", label: "Features" },
+  { href: "/#compare", label: "Compare" },
+  { href: "/guides", label: "Guides" },
+  ...(downloadUrl ? [{ href: downloadUrl, label: "Download" }] : []),
+  { href: sourceUrl, label: "GitHub" },
+];
+---
+
+<footer class="pb-7">
+  <div class="wrap mb-10 h-px bg-ink/10"></div>
+  <div class="wrap">
+    <nav aria-label="Footer" class="flex flex-wrap gap-x-7 text-ui">
+      {
+        links.map((l) => (
+          <a class="inline-flex min-h-11 items-center text-ink/90 transition-colors duration-150 hover:text-ink" href={l.href}>
+            {l.label}
+          </a>
+        ))
+      }
+    </nav>
+
+    <p class="mt-8 max-w-none text-caption text-ink/88">
+      Not affiliated with or endorsed by Sony Interactive Entertainment. PlayStation and PS5 are trademarks of their owner.
+    </p>
+    <p class="mt-5 max-w-none text-caption text-ink/88">
+      &copy; {year} Couchjet &middot; Free and open source under the GNU AGPL v3.
+    </p>
+  </div>
+
+  <!-- The signature: the brand word full-bleed, cut partway down the letterforms and faded out so the cut is never a line. -->
+  <div class="signature-clip mt-12 overflow-hidden text-center select-none" aria-hidden="true">
+    <span class="signature rise-sig block font-logo leading-none uppercase whitespace-nowrap">Couchjet</span>
+  </div>
+</footer>
+
+<style>
+  .signature-clip {
+    /* Sized so the word spans exactly the content column (3.456em wide) and lines up with the text above. */
+    font-size: calc(min(100vw - 2 * clamp(1.5rem, 6vw, 6rem), 72rem) / 3.456);
+    height: 0.76em;
+    -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 44%, rgb(0 0 0 / 0.95) 52%, rgb(0 0 0 / 0.87) 60%, rgb(0 0 0 / 0.76) 67%, rgb(0 0 0 / 0.63) 73%, rgb(0 0 0 / 0.49) 79%, rgb(0 0 0 / 0.35) 85%, rgb(0 0 0 / 0.22) 90%, rgb(0 0 0 / 0.11) 94%, rgb(0 0 0 / 0.03) 97%, transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 0%, #000 44%, rgb(0 0 0 / 0.95) 52%, rgb(0 0 0 / 0.87) 60%, rgb(0 0 0 / 0.76) 67%, rgb(0 0 0 / 0.63) 73%, rgb(0 0 0 / 0.49) 79%, rgb(0 0 0 / 0.35) 85%, rgb(0 0 0 / 0.22) 90%, rgb(0 0 0 / 0.11) 94%, rgb(0 0 0 / 0.03) 97%, transparent 100%);
+  }
+  .signature {
+    margin-top: -0.06em;
+    letter-spacing: 0.02em;
+    color: color-mix(in srgb, var(--color-ink) 19%, transparent);
+  }
+</style>

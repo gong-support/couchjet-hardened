@@ -1,0 +1,151 @@
+# Builds Couchjet for a version tag (v1.2.3): the Mac zip, the Android APK and an unsigned iPad
+# IPA go on GitHub Releases; the update feeds go on the gh-pages branch:
+#   appcast.xml   Sparkle's signed feed for the Mac app.
+#   updates.json  the Android app's feed (APK URL, size, SHA-256; Updates.kt) and the iPad app's
+#                 "new version" notice (UpdateNotice.swift).
+# Repository secrets:
+#   SPARKLE_ED_PRIVATE_KEY  the private EdDSA key from `generate_keys -x`; it is only ever piped
+#                           to generate_appcast on stdin and never printed.
+#   ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
+#                           the APK's release signing key. Android installs an update only if it
+#                           is signed with the same key as the installed app, so never change it.
+#                           Its certificate's SHA-256 is pinned in apps/android/release-cert.sha256.
+# The runner needs a JDK 17+, jq and the Android SDK (ANDROID_HOME) besides Xcode.
+# The Mac app is ad-hoc signed, not notarized (users choose Open Anyway on first launch). The IPA
+# is unsigned: iPadOS installs it only through a sideloading tool that signs it (AltStore,
+# Sideloadly), and it can't update itself, so the iPad feed is a notice with a link.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+concurrency:
+  group: release
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Use Xcode 27.2
+        run: sudo xcode-select -s /Applications/Xcode_27.2.app
+      - name: Version from the tag (must be newer, and on main)
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "tag must look like v1.2.3"; exit 1; }
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "tag commit is not on main"; exit 1; }
+          LATEST=$(git tag --list 'v*' | sed 's/^v//' | grep -v -x "$VERSION" | sort -V | tail -1)
+          if [ -n "$LATEST" ] && [ "$(printf '%s\n%s\n' "$LATEST" "$VERSION" | sort -V | tail -1)" != "$VERSION" ]; then
+            echo "$VERSION is not newer than $LATEST (downgrades are not allowed)"; exit 1
+          fi
+          IFS=. read -r MA MI PA <<EOV
+          $VERSION
+          EOV
+          # Sparkle compares CFBundleVersion: derive it from the version so it only goes up.
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "BUILD=$((MA * 1000000 + MI * 1000 + PA))" >> "$GITHUB_ENV"
+      - name: Build
+        run: |
+          brew install xcodegen
+          (cd apps/apple && xcodegen generate)
+          xcodebuild -project apps/apple/Couchjet.xcodeproj -scheme Couchjet -configuration Release \
+            -derivedDataPath build/dd \
+            -disableAutomaticPackageResolution \
+            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" build
+      - name: The built app can update itself
+        run: |
+          KEY=$(plutil -extract SUPublicEDKey raw build/dd/Build/Products/Release/Couchjet.app/Contents/Info.plist)
+          test -n "$KEY" || { echo "SUPublicEDKey is empty: this build could never receive updates"; exit 1; }
+      - name: iPad (unsigned IPA)
+        run: |
+          rustup target add aarch64-apple-ios aarch64-linux-android
+          xcodebuild -project apps/apple/Couchjet.xcodeproj -scheme CouchjetPad -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build/dd-pad \
+            -disableAutomaticPackageResolution CODE_SIGNING_ALLOWED=NO \
+            COUCHJET_UPDATE_FEED="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/updates.json" \
+            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" build
+          mkdir -p ipa/Payload dist-extra
+          cp -R build/dd-pad/Build/Products/Release-iphoneos/Couchjet.app ipa/Payload/
+          (cd ipa && zip -qr "../dist-extra/Couchjet-$VERSION.ipa" Payload)
+      - name: Android (signed APK)
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          COUCHJET_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          COUCHJET_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          COUCHJET_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          test -n "$ANDROID_KEYSTORE_BASE64" || { echo "ANDROID_KEYSTORE_BASE64 secret is not set"; exit 1; }
+          test -n "${ANDROID_HOME:-}" || { echo "ANDROID_HOME is not set on this runner"; exit 1; }
+          # Fails before the slow build, not after it.
+          PIN=$(tr -d ' \n' < apps/android/release-cert.sha256 2>/dev/null || true)
+          test -n "$PIN" || { echo "apps/android/release-cert.sha256 is missing: pin the release key first"; exit 1; }
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.1.12297006" >/dev/null
+          cargo install cargo-ndk --locked
+          export COUCHJET_KEYSTORE="$RUNNER_TEMP/release.jks"
+          trap 'rm -f "$COUCHJET_KEYSTORE"' EXIT
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$COUCHJET_KEYSTORE"
+          (cd apps/android && ./gradlew --no-daemon assembleRelease \
+            -Pcouchjet.versionCode="$BUILD" -Pcouchjet.versionName="$VERSION" \
+            -Pcouchjet.updateRepo="$GITHUB_REPOSITORY")
+          APK="dist-extra/Couchjet-$VERSION.apk"
+          cp apps/android/app/build/outputs/apk/release/app-release.apk "$APK"
+          # Installed apps refuse an APK signed by any other key, so a wrong keystore secret would
+          # publish an update nobody can install. Pinned in apps/android/release-cert.sha256
+          # (the "Signer #1 certificate SHA-256 digest" from `apksigner verify --print-certs`).
+          APKSIGNER="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner"
+          GOT=$("$APKSIGNER" verify --print-certs "$APK" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          test "$GOT" = "$PIN" || { echo "APK signed with $GOT, expected $PIN"; exit 1; }
+      - name: Archive
+        run: |
+          mkdir -p dist
+          ditto -c -k --sequesterRsrc --keepParent \
+            build/dd/Build/Products/Release/Couchjet.app "dist/Couchjet-$VERSION.zip"
+      - name: Appcast (signed with the EdDSA key)
+        env:
+          SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+        run: |
+          test -n "$SPARKLE_ED_PRIVATE_KEY" || { echo "SPARKLE_ED_PRIVATE_KEY secret is not set"; exit 1; }
+          TOOLS=build/dd/SourcePackages/artifacts/sparkle/Sparkle/bin
+          printf '%s' "$SPARKLE_ED_PRIVATE_KEY" | "$TOOLS/generate_appcast" --ed-key-file - \
+            --download-url-prefix "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/" \
+            dist
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "dist/Couchjet-$VERSION.zip" \
+              "dist-extra/Couchjet-$VERSION.apk" "dist-extra/Couchjet-$VERSION.ipa" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "dist/Couchjet-$VERSION.zip" \
+              "dist-extra/Couchjet-$VERSION.apk" "dist-extra/Couchjet-$VERSION.ipa" \
+              --title "Couchjet $VERSION" --generate-notes
+          fi
+      - name: Android and iPad feed (updates.json)
+        run: |
+          APK="dist-extra/Couchjet-$VERSION.apk"
+          BASE="https://github.com/${GITHUB_REPOSITORY}/releases"
+          jq -n --arg version "$VERSION" --argjson build "$BUILD" \
+            --arg apk "$BASE/download/${GITHUB_REF_NAME}/Couchjet-$VERSION.apk" \
+            --argjson size "$(stat -f %z "$APK")" \
+            --arg sha256 "$(shasum -a 256 "$APK" | cut -d' ' -f1)" \
+            --arg page "$BASE/tag/${GITHUB_REF_NAME}" \
+            '{version: $version,
+              android: {versionCode: $build, url: $apk, size: $size, sha256: $sha256},
+              ipad: {build: $build, page: $page}}' > dist/updates.json
+      - name: Publish appcast to gh-pages
+        run: |
+          git config user.name "github-actions"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin gh-pages >/dev/null; then
+            git fetch origin gh-pages && git worktree add pages gh-pages
+          else
+            git worktree add --orphan -b gh-pages pages
+          fi
+          cp dist/appcast.xml dist/updates.json pages/
+          cd pages && git add appcast.xml updates.json
+          git diff --cached --quiet || git commit -m "appcast for $VERSION"
+          git push origin HEAD:gh-pages

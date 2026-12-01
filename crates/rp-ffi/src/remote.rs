@@ -1,0 +1,362 @@
+//! Play over the internet: the consoles linked to the signed-in PSN account, and the way to one
+//! of them (a PSN session and a hole punch) that `EngineStream::start_remote` plays through.
+//!
+//! Every call here blocks on the network; the app runs them off the main thread. Tokens stay in
+//! rp-psn (the Keychain item `rp psn login` shares); nothing here signs out or clears it, so the
+//! app can never cost `rp` its sign-in. Nothing here logs.
+
+use crate::EngineFailure;
+use rp_core::RemoteLink;
+use rp_psn::{Account, PsnConsole};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
+
+/// A PS5 linked to the signed-in account. It need not be on, or anywhere near.
+#[derive(Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PsnLinkedConsole {
+    /// Names the console to `EngineStream::start_remote`. Not a credential, but it is the
+    /// console's own id: keep it in memory only, out of logs and saved settings.
+    pub id: String,
+    /// The console's name as set on the console; the same name discovery reports on the LAN.
+    /// The name is all that ties the two together, and names are not unique: a friend's
+    /// console of the same name that this device paired looks the same as this one.
+    pub name: String,
+    /// Remote Play is turned on in the console's settings.
+    pub remote_play: bool,
+}
+
+/// The id stays out of logs.
+impl std::fmt::Debug for PsnLinkedConsole {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PsnLinkedConsole").field("name", &self.name).field("remote_play", &self.remote_play).finish_non_exhaustive()
+    }
+}
+
+#[derive(Debug, PartialEq, Eq, thiserror::Error, uniffi::Error)]
+pub enum PsnError {
+    /// No sign-in is kept, or Sony no longer accepts it: the person signs in again.
+    #[error("sign in to PlayStation Network again")]
+    SignInNeeded,
+    /// PSN didn't answer or answered something unexpected: try again later.
+    #[error("PlayStation Network didn't answer")]
+    Unavailable,
+}
+
+/// The PS5s linked to the signed-in account, as PSN lists them.
+#[uniffi::export]
+pub fn psn_consoles() -> Result<Vec<PsnLinkedConsole>, PsnError> {
+    let consoles = Account::keychain().consoles().map_err(|e| match failure(&e, Stage::Account) {
+        EngineFailure::SignInNeeded => PsnError::SignInNeeded,
+        _ => PsnError::Unavailable,
+    })?;
+    Ok(consoles.into_iter().map(|c| PsnLinkedConsole { id: c.duid, name: c.name, remote_play: c.remote_play }).collect())
+}
+
+/// PSN sessions this process has open or is opening. One is counted from before PSN is asked
+/// for it until it has been left.
+static OPEN: AtomicUsize = AtomicUsize::new(0);
+
+/// Counts one PSN session in [`OPEN`] for as long as it lives.
+struct Open;
+
+impl Open {
+    fn new() -> Open {
+        OPEN.fetch_add(1, Ordering::SeqCst);
+        Open
+    }
+}
+
+impl Drop for Open {
+    fn drop(&mut self) {
+        OPEN.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// For the app's quit, after it has stopped its streams: waits until every PSN session of this
+/// process has been left, `timeout_ms` at most. A session that is not left stays open on
+/// Sony's side until PSN times it out. True when none is left open.
+#[uniffi::export]
+pub fn psn_wait_left(timeout_ms: u32) -> bool {
+    wait_left(Duration::from_millis(timeout_ms.into()), &AtomicBool::new(false))
+}
+
+/// Waits until no PSN session of this process is open, `limit` at most and no longer than
+/// until `stop` is set. True when none is open.
+fn wait_left(limit: Duration, stop: &AtomicBool) -> bool {
+    let deadline = Instant::now() + limit;
+    while OPEN.load(Ordering::SeqCst) > 0 {
+        if Instant::now() >= deadline || stop.load(Ordering::SeqCst) {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    true
+}
+
+/// How long a new attempt waits for the session of a stream that was just stopped to be left
+/// (the engine winds the stream down first). After that it goes ahead: the old session may
+/// belong to a stream that is still playing in another window.
+const LEAVE_WAIT: Duration = Duration::from_secs(3);
+
+/// Where on the way to the console an error came up. rp-psn's `Remote` error only carries
+/// words, so what it means for the person is told by the step that failed.
+#[derive(Clone, Copy)]
+pub(crate) enum Stage {
+    /// Asking PSN about the account.
+    Account,
+    /// The PSN session the console is asked to join.
+    Console,
+    /// The hole punch.
+    Path,
+}
+
+pub(crate) fn failure(e: &rp_psn::Error, stage: Stage) -> EngineFailure {
+    use rp_psn::Error as E;
+    match e {
+        // A Keychain that refuses leaves no sign-in to use; signing in again writes a new item.
+        E::NotSignedIn | E::SignInExpired | E::Store(_) | E::Status(401) => EngineFailure::SignInNeeded,
+        E::Remote(_) => match stage {
+            Stage::Path => EngineFailure::NoPath,
+            Stage::Account | Stage::Console => EngineFailure::Unreachable,
+        },
+        E::Http(_) | E::Status(_) | E::BadResponse(_) | E::NoCode => EngineFailure::PsnUnavailable { detail: detail(e, stage) },
+        // The request is named in the detail; what the error means is the inner error's.
+        E::At(_, inner) => match failure(inner, stage) {
+            EngineFailure::PsnUnavailable { .. } => EngineFailure::PsnUnavailable { detail: detail(e, stage) },
+            other => other,
+        },
+    }
+}
+
+/// What PSN did, short enough for a failure screen: the request that failed when rp-psn names
+/// it, else the stage. `Http` text is left out: it can carry the request URL, which names the
+/// session.
+fn detail(e: &rp_psn::Error, stage: Stage) -> String {
+    use rp_psn::Error as E;
+    let (step, e) = match e {
+        E::At(step, inner) => (*step, &**inner),
+        e => (
+            match stage {
+                Stage::Account => "account",
+                Stage::Console => "session",
+                Stage::Path => "path",
+            },
+            e,
+        ),
+    };
+    match e {
+        E::Status(code) => format!("{step}: HTTP {code}"),
+        E::BadResponse(what) => format!("{step}: {what}"),
+        E::Http(_) => format!("{step}: no answer"),
+        _ => step.to_owned(),
+    }
+}
+
+/// The console `id` names among the account's, if it can be played.
+pub(crate) fn pick<'a>(consoles: &'a [PsnConsole], id: &str) -> Result<&'a PsnConsole, EngineFailure> {
+    let console = consoles.iter().find(|c| c.duid.eq_ignore_ascii_case(id)).ok_or_else(|| EngineFailure::Other {
+        message: "This PlayStation is no longer linked to your PlayStation Network account.".into(),
+    })?;
+    if console.remote_play { Ok(console) } else { Err(EngineFailure::RemotePlayOff) }
+}
+
+/// One attempt at a time opens a PSN session: a second one (a quick Try Again) waits here until
+/// the first has handed its session over to play or has left it. Without this, an attempt that
+/// was stopped while a request to PSN was on its way could still have a session open when the
+/// next one asks for its own.
+static OPENING: Mutex<()> = Mutex::new(());
+
+/// Takes [`OPENING`], looking at `stop` while it waits. `None`: stopped.
+fn opening(stop: &AtomicBool) -> Option<std::sync::MutexGuard<'static, ()>> {
+    loop {
+        if stop.load(Ordering::SeqCst) {
+            return None;
+        }
+        match OPENING.try_lock() {
+            Ok(guard) => return Some(guard),
+            // Nothing is kept under the lock, so a panic that poisoned it broke nothing.
+            Err(std::sync::TryLockError::Poisoned(e)) => return Some(e.into_inner()),
+            Err(std::sync::TryLockError::WouldBlock) => std::thread::sleep(Duration::from_millis(50)),
+        }
+    }
+}
+
+/// A PSN session with the console and the first hole punched. Takes a few seconds, up to about
+/// two minutes when PSN or the console is slow. `finding_path` is called when the console has
+/// joined and the punch begins.
+///
+/// `Err(None)`: `stop` was set. Waiting for PSN, for the console and for the punch all give up
+/// within a fraction of a second; only a request already on its way to PSN is waited for.
+/// However this returns, the PSN session is left on Sony's side unless it is handed back inside
+/// the link: rp-psn's `Remote` leaves when dropped, and every early return here drops it.
+pub(crate) fn link(id: &str, stop: &AtomicBool, finding_path: &dyn Fn()) -> Result<RemoteLink, Option<EngineFailure>> {
+    let stopped = || stop.load(Ordering::SeqCst);
+    let consoles = Account::keychain().consoles().map_err(|e| failure(&e, Stage::Account))?;
+    let console = pick(&consoles, id)?;
+    // Declared before the session so that they outlive it: on an early return the session is
+    // left first, then it stops counting as open, then the next attempt may start.
+    let _opening = opening(stop).ok_or(None)?;
+    // A Try Again right after stopping a stream: let that stream's session be left first.
+    wait_left(LEAVE_WAIT, stop);
+    if stopped() {
+        return Err(None);
+    }
+    let open = Open::new();
+    let mut remote = Account::keychain().remote_until(console, stop).map_err(|e| (!stopped()).then(|| failure(&e, Stage::Console)))?;
+    if stopped() {
+        return Err(None);
+    }
+    finding_path();
+    let punched = remote.punch(stop).map_err(|e| (!stopped()).then(|| failure(&e, Stage::Path)))?;
+    let secret = remote.regist_secret();
+    // The play session owns the PSN session from here: it is left when play drops this.
+    let mut held = Held { remote, _open: open };
+    Ok(RemoteLink {
+        ctrl: punched.socket,
+        peer: punched.peer,
+        custom_data1: secret.custom_data1,
+        data1: secret.data1,
+        data2: secret.data2,
+        account_id: secret.account_id,
+        // The words are for the person; rp-psn's own may name a server.
+        punch_data: Box::new(move |stop| {
+            held.remote.punch(stop).map(|p| p.socket).map_err(|_| "Couldn't find a path to your PlayStation from this network.".to_owned())
+        }),
+    })
+}
+
+/// A PSN session in play. Fields drop in order: the session is left, then stops counting.
+struct Held {
+    remote: rp_psn::Remote,
+    _open: Open,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rp_psn::Error as E;
+
+    #[test]
+    fn a_missing_or_ended_sign_in_asks_to_sign_in_again_at_every_step() {
+        for stage in [Stage::Account, Stage::Console, Stage::Path] {
+            for e in [E::NotSignedIn, E::SignInExpired, E::Store("denied".into()), E::Status(401)] {
+                assert_eq!(failure(&e, stage), EngineFailure::SignInNeeded, "{e:?}");
+            }
+        }
+    }
+
+    /// The same rp-psn error means "the console isn't answering" before the punch and "no way
+    /// through this network" during it.
+    #[test]
+    fn what_went_wrong_reaching_the_console_depends_on_the_step() {
+        assert_eq!(failure(&E::Remote("the console did not join"), Stage::Console), EngineFailure::Unreachable);
+        assert_eq!(failure(&E::Remote("no direct connection"), Stage::Path), EngineFailure::NoPath);
+    }
+
+    #[test]
+    fn psn_trouble_is_not_blamed_on_the_sign_in_or_the_console() {
+        for e in [E::Http("timeout".into()), E::Status(503), E::BadResponse("no session id")] {
+            assert!(matches!(failure(&e, Stage::Console), EngineFailure::PsnUnavailable { .. }), "{e:?}");
+        }
+    }
+
+    #[test]
+    fn psn_trouble_names_the_step_and_status_but_not_the_request() {
+        let says = |e: E| match failure(&e, Stage::Console) {
+            EngineFailure::PsnUnavailable { detail } => detail,
+            f => panic!("{f:?}"),
+        };
+        assert_eq!(says(E::Status(403)), "session: HTTP 403");
+        assert_eq!(says(E::BadResponse("no session id")), "session: no session id");
+        assert_eq!(says(E::Http("https://example.invalid/sessions/secret: timeout".into())), "session: no answer");
+    }
+
+    fn at(step: &'static str, e: E) -> E {
+        E::At(step, Box::new(e))
+    }
+
+    /// A refusal names the PSN request that was refused, so a live failure says which one.
+    #[test]
+    fn psn_trouble_names_the_request_that_failed() {
+        for (step, stage) in [
+            ("push host", Stage::Console),
+            ("push socket", Stage::Console),
+            ("create session", Stage::Console),
+            ("start", Stage::Console),
+            ("message", Stage::Console),
+            ("message", Stage::Path),
+        ] {
+            assert_eq!(failure(&at(step, E::Status(403)), stage), EngineFailure::PsnUnavailable { detail: format!("{step}: HTTP 403") });
+        }
+        let says = |e: E| match failure(&e, Stage::Console) {
+            EngineFailure::PsnUnavailable { detail } => detail,
+            f => panic!("{f:?}"),
+        };
+        assert_eq!(says(at("create session", E::BadResponse("no session id"))), "create session: no session id");
+        assert_eq!(says(at("push socket", E::Http("push channel: https://example.invalid/secret".into()))), "push socket: no answer");
+    }
+
+    #[test]
+    fn a_refused_token_at_a_named_request_still_asks_to_sign_in_again() {
+        for stage in [Stage::Console, Stage::Path] {
+            for step in ["push host", "push socket", "create session", "start", "message"] {
+                assert_eq!(failure(&at(step, E::Status(401)), stage), EngineFailure::SignInNeeded, "{step}");
+            }
+        }
+    }
+
+    fn console(duid: &str, remote_play: bool) -> PsnConsole {
+        PsnConsole { name: "PS5".into(), duid: duid.into(), remote_play }
+    }
+
+    #[test]
+    fn picks_the_console_by_id_and_refuses_one_that_cannot_play() {
+        let list = [console("aa01", true), console("bb02", false)];
+        assert_eq!(pick(&list, "AA01").unwrap().duid, "aa01");
+        assert_eq!(pick(&list, "bb02"), Err(EngineFailure::RemotePlayOff));
+        // Unlinked since the app listed it.
+        assert!(matches!(pick(&list, "cc03"), Err(EngineFailure::Other { .. })));
+    }
+
+    #[test]
+    fn the_console_id_stays_out_of_debug_output() {
+        let c = PsnLinkedConsole { id: "00aa11bb".into(), name: "Den".into(), remote_play: true };
+        let text = format!("{c:?}");
+        assert!(text.contains("Den") && !text.contains("00aa11bb"), "{text}");
+    }
+
+    /// One test for both statics, so nothing else in this process moves them meanwhile: a
+    /// second attempt waits while one is opening and gives up when stopped, and the quit wait
+    /// sees a session until it is dropped.
+    #[test]
+    fn one_attempt_opens_at_a_time_and_quit_waits_for_open_sessions() {
+        let stop = AtomicBool::new(false);
+        let first = opening(&stop).expect("free");
+        std::thread::scope(|s| {
+            let second = s.spawn(|| opening(&stop).is_some());
+            std::thread::sleep(Duration::from_millis(120));
+            assert!(!second.is_finished(), "the second attempt must wait");
+            stop.store(true, Ordering::SeqCst);
+            assert!(!second.join().unwrap(), "stopped while waiting");
+        });
+        drop(first);
+        assert!(opening(&AtomicBool::new(false)).is_some());
+
+        assert!(psn_wait_left(0));
+        let open = Open::new();
+        assert!(!psn_wait_left(30));
+        // A retry waits for the old session to be left, and no longer than its own stop.
+        let started = Instant::now();
+        assert!(!wait_left(Duration::from_secs(3), &AtomicBool::new(true)));
+        assert!(started.elapsed() < Duration::from_secs(1));
+        std::thread::scope(|s| {
+            let retry = s.spawn(|| wait_left(Duration::from_secs(3), &AtomicBool::new(false)));
+            std::thread::sleep(Duration::from_millis(60));
+            assert!(!retry.is_finished(), "the retry must wait for the leave");
+            drop(open);
+            assert!(retry.join().unwrap());
+        });
+        assert!(psn_wait_left(0));
+    }
+}

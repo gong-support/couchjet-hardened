@@ -1,0 +1,131 @@
+@import "tailwindcss";
+
+/* Tanker Regular (Fontshare, free): the logo only. Everything else is the system sans. */
+@font-face {
+  font-family: "Tanker";
+  src: url("../assets/fonts/Tanker-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* The app's own palette: near-black from Backdrop.swift (0x030509), the shader's blues, ice for highlights. */
+@theme {
+  --color-ink: #0a1630;
+  --color-paper: #ffffff;
+  --color-mist: #eef3fb;
+  --color-ice: #d6ebff;
+  --color-deep: #003791;
+  --color-blue: #0070d1;
+  --color-orange: #e0560a;
+  --font-logo: "Tanker", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI", Roboto, sans-serif;
+  --font-display: ui-sans-serif, -apple-system, BlinkMacSystemFont, "SF Pro Display", system-ui, "Segoe UI", Roboto, sans-serif;
+
+  /* One type scale. Each size carries its line-height: display 1.05, headings 1.1 to 1.3, reading text 1.5. */
+  --text-caption: 0.875rem;
+  --text-caption--line-height: 1.5;
+  --text-ui: 1rem;
+  --text-ui--line-height: 1.5;
+  --text-body: 1.125rem;
+  --text-body--line-height: 1.5;
+  --text-lead: clamp(1.05rem, 1.4vw, 1.25rem);
+  --text-lead--line-height: 1.5;
+  --text-title: 1.25rem;
+  --text-title--line-height: 1.3;
+  --text-h3: 1.5rem;
+  --text-h3--line-height: 1.2;
+  --text-h2: clamp(1.875rem, 3.4vw, 3rem);
+  --text-h2--line-height: 1.1;
+  --text-display: clamp(2.5rem, 6vw, 5rem);
+  --text-display--line-height: 1.05;
+  --text-logo: 1.75rem;
+  --text-logo--line-height: 1;
+  --tracking-display: -0.04em;
+  --tracking-heading: -0.03em;
+  --tracking-logo: 0.02em;
+}
+
+/* One container and one vertical rhythm for every section of the page. */
+@utility wrap {
+  --gutter: clamp(1.5rem, 6vw, 6rem);
+  width: min(100% - 2 * var(--gutter), 72rem);
+  margin-inline: auto;
+}
+@utility band { padding-block: clamp(4rem, 10vh, 7rem); }
+
+html {
+  background: var(--color-paper);
+  color-scheme: light;
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--color-paper);
+  /* Fine film grain on the surface itself, behind all content, like the app's overlay. */
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .04  0 0 0 0 .09  0 0 0 0 .19  0 0 0 .025 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  line-height: 1.5;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Headings even out; paragraphs never end on a lone word. */
+h1, h2, h3 { text-wrap: balance; }
+p, li, dd, th[scope="row"] { text-wrap: pretty; }
+
+::selection { background: var(--color-ice); color: var(--color-ink); }
+
+/* The shader fades in over the poster once it has drawn; the poster is what shows without WebGL2. */
+.gloss { opacity: 0; transition: opacity 0.9s ease; }
+.gloss[data-ready="true"] { opacity: 1; }
+
+/* One visible keyboard focus ring for every link and control. */
+:focus-visible { outline: 2px solid var(--color-blue); outline-offset: 3px; border-radius: 0.25rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+}
+
+/* Comparison table: the column heads stay put while you scroll, on a translucent layer. */
+.compare-head { position: sticky; top: 0; z-index: 1; background: rgb(253 253 254 / 0.72); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px); box-shadow: inset 0 -1px rgb(10 22 48 / 0.12); }
+@media (prefers-reduced-transparency: reduce) { .compare-head { background: #fff; backdrop-filter: none; -webkit-backdrop-filter: none; } }
+
+/* Couchjet's column: one continuous blue tint, the whole way down. */
+.win { background: rgb(224 86 10 / 0.07); }
+.win-head { background: linear-gradient(rgb(224 86 10 / 0.07), rgb(224 86 10 / 0.07)), rgb(253 253 254 / 0.72); }
+@media (prefers-reduced-transparency: reduce) { .win-head { background: #fdf3ee; } }
+tbody tr:last-child .win { border-radius: 0 0 1rem 1rem; }
+
+/* Motion: small rises only. Everything is on screen by default; nothing fades from invisible,
+   so if an animation never runs the page is still complete. */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes rise { from { translate: 0 14px; } to { translate: 0 0; } }
+  @keyframes rise-sig { from { translate: 0 28%; } to { translate: 0 0; } }
+
+  /* Hero copy settles in once on load, staggered. */
+  #top .wrap.flex-col > * { animation: rise 0.7s cubic-bezier(0.165, 0.84, 0.44, 1) both; }
+  #top .wrap.flex-col > :nth-child(2) { animation-delay: 0.08s; }
+  #top .wrap.flex-col > :nth-child(3) { animation-delay: 0.16s; }
+
+  /* Below the fold: each block rises as it enters, tied to scroll position. */
+  @supports (animation-timeline: view()) {
+    main h2, main .feat, main .compare tbody tr, main .faq {
+      animation: rise linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 45%;
+    }
+    /* The footer wordmark climbs into its cut as the page ends. */
+    .rise-sig {
+      animation: rise-sig linear both;
+      animation-timeline: --sig;
+      animation-range: entry 0% entry 100%;
+    }
+  }
+}
+
+@supports (animation-timeline: view()) {
+  .signature-clip { view-timeline: --sig block; }
+}

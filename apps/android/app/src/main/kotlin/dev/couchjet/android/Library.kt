@@ -1,0 +1,399 @@
+package dev.couchjet.android
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.wifi.WifiManager
+import android.os.Build
+import android.os.SystemClock
+import android.net.wifi.WifiInfo
+import android.util.Log
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import java.io.File
+import java.net.Inet4Address
+import java.net.InetAddress
+import java.nio.ByteBuffer
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import uniffi.rp_ffi.FoundConsole
+import uniffi.rp_ffi.consoleKeys
+import uniffi.rp_ffi.discoverConsoles
+import uniffi.rp_ffi.probeConsole
+
+enum class ConsoleState { Ready, Resting, Unreachable }
+
+data class Console(
+    /** The host id when discovery gave one, else `manual-<address>`. */
+    val id: String,
+    val hostId: String?,
+    val name: String,
+    val address: String,
+    val state: ConsoleState,
+    val runningApp: String? = null,
+    val isPaired: Boolean = false,
+    val isPs5: Boolean = true,
+) {
+    val mood: Mood
+        get() = when (state) {
+            ConsoleState.Ready -> Mood.Standby
+            ConsoleState.Resting -> Mood.Rest
+            ConsoleState.Unreachable -> Mood.Offline
+        }
+
+    val statusLine: String
+        get() = when (state) {
+            ConsoleState.Unreachable -> "Offline"
+            ConsoleState.Resting -> if (isPaired) "Asleep" else "Asleep · Needs setup"
+            ConsoleState.Ready -> when {
+                !isPaired -> "Needs setup"
+                runningApp != null -> "Playing $runningApp"
+                else -> "Ready to play"
+            }
+        }
+}
+
+/**
+ * The consoles this phone knows, as on the Mac: kept between launches (only what shows a
+ * console and finds it again; keys stay in `files/keys`), refreshed by discovery, and shown
+ * as Offline when a known one doesn't answer.
+ */
+class Library(private val context: Context) {
+    private val prefs: SharedPreferences = context.getSharedPreferences("library", Context.MODE_PRIVATE)
+    private val keysDir = File(context.filesDir, "keys").absolutePath
+
+    val consoles = mutableStateListOf<Console>().apply { addAll(load()) }
+    var selected by mutableStateOf(prefs.getString(SELECTION, null)?.takeIf { id -> consoles.any { it.id == id } } ?: consoles.firstOrNull()?.id)
+        private set
+    var isScanning by mutableStateOf(false)
+        private set
+    var hasScanned by mutableStateOf(false)
+        private set
+    var problem by mutableStateOf<String?>(null)
+
+    /**
+     * First launch, nothing known yet: Home opens on a page that says what the console needs
+     * before the first search. Not for someone with a console or a sign-in from before.
+     */
+    var needsWelcome by mutableStateOf(
+        consoles.isEmpty() && Pairing.accountId(context) == null && !prefs.getBoolean(WELCOMED, false),
+    )
+        private set
+
+    init {
+        // Someone known from before (a console or a sign-in) never sees the welcome, even after
+        // signing out with an empty list.
+        if (!needsWelcome && !prefs.getBoolean(WELCOMED, false)) prefs.edit().putBoolean(WELCOMED, true).apply()
+    }
+
+    /** The welcome page's button: from here on the app searches as it opens. */
+    fun finishWelcome() {
+        prefs.edit().putBoolean(WELCOMED, true).apply()
+        needsWelcome = false
+    }
+
+    /**
+     * Neither Wi-Fi nor a cable: no console can answer over mobile data. Read before each search.
+     *
+     * Android asks no permission for the local network while the app targets API 35. From target
+     * 37 on (Android 17) it does: declare ACCESS_LOCAL_NETWORK, ask for it from the welcome page,
+     * and show this state when it is refused. Android's guide says not to declare or ask before then.
+     */
+    var offNetwork by mutableStateOf(false)
+        private set
+
+    /**
+     * Searches for as long as the caller keeps it running (Home, while the app is in front).
+     * With no console yet: every 5 s for the first minute, then every 30 s, so a console that is
+     * turned on shows up by itself without a broadcast every few seconds for good. With consoles:
+     * every 15 s, to keep their state current. Off the network it only waits for one.
+     */
+    suspend fun keepSearching() {
+        if (needsWelcome) return
+        var asked = 0
+        while (true) {
+            offNetwork = localNetworks(context).isEmpty()
+            // Known consoles still get probed: one added by address may answer over a VPN, and
+            // the rest must turn Unreachable when the Wi-Fi drops.
+            if (!offNetwork || consoles.isNotEmpty()) {
+                scan()
+                asked++
+            }
+            delay(
+                when {
+                    consoles.isNotEmpty() -> 15_000L
+                    offNetwork || asked < 12 -> 5_000L
+                    else -> 30_000L
+                },
+            )
+        }
+    }
+
+    fun select(id: String) {
+        selected = id
+        prefs.edit().putString(SELECTION, id).apply()
+    }
+
+    fun console(id: String?): Console? = consoles.firstOrNull { it.id == id }
+
+    fun statusLine(c: Console): String =
+        if (c.state == ConsoleState.Unreachable && !hasScanned) "Checking…" else c.statusLine
+
+    /** Last time a stream to this console got its first picture, epoch ms. */
+    fun playedAt(c: Console): Long? = prefs.getLong(PLAYED + c.id, 0L).takeIf { it > 0 }
+
+    suspend fun scan() {
+        if (isScanning) return
+        isScanning = true
+        try {
+            val started = SystemClock.elapsedRealtime()
+            val found = search(context)
+            merge(found, SystemClock.elapsedRealtime() - started)
+            problem = null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            // Also catches a library that failed to load (UnsatisfiedLinkError).
+            Log.w("Couchjet", "search failed", e)
+            problem = "Couldn't look for consoles. Check your network and try again."
+        } finally {
+            isScanning = false
+            hasScanned = true
+        }
+    }
+
+    /** Asks one address directly, for a console discovery can't reach (another subnet, a VPN). */
+    suspend fun add(address: String): Boolean {
+        val trimmed = address.trim()
+        val reply = withContext(Dispatchers.IO) { runCatching { probeConsole(trimmed, 2000u) }.getOrNull() } ?: return false
+        val c = withContext(Dispatchers.IO) { fromReply(reply) }
+        setRemoved(c.id, false)
+        upsert(c)
+        select(c.id)
+        save()
+        return true
+    }
+
+    /** Keys were just saved for this console. */
+    fun markPaired(id: String) {
+        val i = consoles.indexOfFirst { it.id == id }
+        if (i >= 0) consoles[i] = consoles[i].copy(isPaired = true)
+        save()
+    }
+
+    /** Off the list until added again by address; a search that finds it doesn't bring it back. */
+    fun remove(id: String) {
+        setRemoved(id, true)
+        consoles.removeAll { it.id == id }
+        if (selected == id) consoles.firstOrNull()?.let { select(it.id) } ?: run { selected = null }
+        save()
+    }
+
+    private suspend fun merge(found: List<FoundConsole>, elapsedMs: Long) {
+        val removed = removedIds()
+        val heard = withContext(Dispatchers.IO) { found.map(::fromReply) }.filter { it.id !in removed }
+        val heardIds = heard.map { it.id }.toSet()
+        // Known consoles the broadcast didn't reach (added by address: another subnet, a VPN)
+        // are asked directly before they are called offline.
+        val unheard = consoles.filter { it.id !in heardIds }
+        val asked = withContext(Dispatchers.IO) {
+            coroutineScope {
+                unheard.map { c ->
+                    async { runCatching { probeConsole(c.address, 1500u) }.getOrNull()?.let(::fromReply) }
+                }.awaitAll().filterNotNull()
+            }
+        }
+        val fresh = heard + asked
+        val answered = fresh.map { it.id }.toSet()
+        for (c in fresh) upsert(c)
+        for (i in consoles.indices) {
+            val c = consoles[i]
+            if (c.id !in answered) consoles[i] = c.copy(state = ConsoleState.Unreachable, runningApp = null)
+        }
+        if (selected == null || console(selected) == null) consoles.firstOrNull()?.let { select(it.id) }
+        save()
+        Log.i("Couchjet", "search: ${found.size} answered in $elapsedMs ms")
+    }
+
+    private fun fromReply(f: FoundConsole): Console {
+        val name = f.name ?: "PlayStation"
+        val id = f.hostId ?: "manual-${f.address}"
+        return Console(
+            id = id,
+            hostId = f.hostId,
+            name = name,
+            address = f.address,
+            state = if (f.standby) ConsoleState.Resting else ConsoleState.Ready,
+            runningApp = f.runningApp?.takeIf { it.isNotBlank() },
+            isPaired = runCatching { consoleKeys(keysDir, f.hostId, name) != null }.getOrDefault(false),
+            isPs5 = f.isPs5,
+        )
+    }
+
+    private fun upsert(c: Console) {
+        // A console added by address takes its own id once it answers with one.
+        val i = consoles.indexOfFirst { it.id == c.id || (it.id.startsWith("manual-") && it.address == c.address) }
+        if (i >= 0) {
+            if (selected == consoles[i].id && selected != c.id) select(c.id)
+            consoles[i] = c
+        } else {
+            consoles.add(c)
+        }
+    }
+
+    private fun removedIds(): Set<String> = prefs.getStringSet(REMOVED, emptySet()).orEmpty()
+
+    private fun setRemoved(id: String, removed: Boolean) {
+        val ids = removedIds().toMutableSet()
+        if (if (removed) ids.add(id) else ids.remove(id)) prefs.edit().putStringSet(REMOVED, ids).apply()
+    }
+
+    private fun load(): List<Console> = runCatching {
+        val arr = JSONArray(prefs.getString(CONSOLES, "[]"))
+        List(arr.length()) { i ->
+            val o = arr.getJSONObject(i)
+            Console(
+                id = o.getString("id"),
+                hostId = o.optString("hostId").takeIf { it.isNotEmpty() },
+                name = o.getString("name"),
+                address = o.getString("address"),
+                state = ConsoleState.Unreachable,
+                isPaired = o.optBoolean("paired"),
+                isPs5 = o.optBoolean("ps5", true),
+            )
+        }
+    }.getOrDefault(emptyList())
+
+    /** What was last written; every search ends in a save, and most change nothing. */
+    private var saved: String? = null
+
+    private fun save() {
+        val arr = JSONArray()
+        for (c in consoles) {
+            arr.put(JSONObject().put("id", c.id).put("hostId", c.hostId ?: "").put("name", c.name)
+                .put("address", c.address).put("paired", c.isPaired).put("ps5", c.isPs5))
+        }
+        val json = arr.toString()
+        if (json == saved) return
+        saved = json
+        prefs.edit().putString(CONSOLES, json).apply()
+        // Someone with a console has been here: no welcome if the list empties later.
+        if (consoles.isNotEmpty() && !prefs.getBoolean(WELCOMED, false)) prefs.edit().putBoolean(WELCOMED, true).apply()
+    }
+
+    companion object {
+        private const val CONSOLES = "consoles"
+        private const val SELECTION = "selection"
+        private const val REMOVED = "removed"
+        private const val PLAYED = "played."
+        private const val WELCOMED = "welcomed"
+
+        /** Called by the stream screen when the first picture arrives. */
+        fun markPlayed(context: Context, id: String) {
+            context.getSharedPreferences("library", Context.MODE_PRIVATE).edit()
+                .putLong(PLAYED + id, System.currentTimeMillis()).apply()
+        }
+    }
+}
+
+/**
+ * The phone's own link to the network, in plain words: what the Mac's quick check says, from
+ * what Android reports (cable, or Wi-Fi signal and band). The console's side isn't measured
+ * until a stream runs.
+ */
+data class PhoneLink(val bars: Int, val headline: String, val detail: String)
+
+@Suppress("DEPRECATION") // connectionInfo: the only Wi-Fi details on API 30 without a callback.
+fun phoneLink(context: Context): PhoneLink? {
+    val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+    val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return null
+    if (caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) {
+        return PhoneLink(3, "Excellent connection", "Connected by cable, sharp picture.")
+    }
+    if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) return null
+    val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+    val info = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) caps.transportInfo as? WifiInfo else null)
+        ?: wifi.connectionInfo ?: return null
+    val level = wifi.calculateSignalLevel(info.rssi)
+    val top = wifi.maxSignalLevel.coerceAtLeast(1)
+    val fast = info.frequency >= 4900 // 5 or 6 GHz
+    val bars = when {
+        level * 3 >= top * 3 - 1 && fast -> 3
+        level * 2 >= top && fast -> 2
+        else -> 1
+    }
+    return when (bars) {
+        3 -> PhoneLink(3, "Excellent connection", "Strong Wi-Fi, sharp picture.")
+        2 -> PhoneLink(2, "Good connection", "Connected over Wi-Fi, sharp picture.")
+        else -> PhoneLink(
+            1, "Fair connection",
+            if (fast) "Weak Wi-Fi here. Games may feel a little delayed." else "On 2.4 GHz Wi-Fi. Games may feel a little delayed.",
+        )
+    }
+}
+
+/**
+ * One search: the multicast lock is held for as long as the consoles can answer.
+ *
+ * The search goes to 255.255.255.255 and, at the same time, to the broadcast address of each
+ * Wi-Fi subnet the phone is on. Some phones never send the first one onto the Wi-Fi (seen on a
+ * MediaTek phone on Android 16); the subnet's own broadcast address gets through.
+ */
+private suspend fun search(context: Context): List<FoundConsole> = withContext(Dispatchers.IO) {
+    // A TV on Ethernet only has no Wi-Fi service at all.
+    val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+    val lock = wifi?.createMulticastLock("couchjet-discovery")?.apply { setReferenceCounted(false) }
+    lock?.acquire()
+    try {
+        val targets = listOf<String?>(null) + subnetBroadcasts(context)
+        coroutineScope {
+            targets.map { t -> async { runCatching { discoverConsoles(t, 2000u) } } }.awaitAll()
+        }.let { results ->
+            val found = results.flatMap { it.getOrDefault(emptyList()) }.distinctBy { it.address }
+            // Report a failure only when every search failed and nothing answered.
+            if (found.isEmpty()) results.firstNotNullOfOrNull { it.exceptionOrNull() }?.let { throw it }
+            found
+        }
+    } finally {
+        lock?.release()
+    }
+}
+
+/** The Wi-Fi and Ethernet networks the device is on: where a console could be. */
+@Suppress("DEPRECATION") // allNetworks: still the only list of every network on API 30+.
+private fun localNetworks(context: Context): List<android.net.Network> {
+    val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+    return cm.allNetworks.filter { n ->
+        val caps = cm.getNetworkCapabilities(n) ?: return@filter false
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+    }
+}
+
+/**
+ * Broadcast address of every IPv4 subnet on the phone's Wi-Fi or Ethernet, e.g. 192.168.88.255.
+ * Not just the default network: with a VPN on, or Wi-Fi without internet, that is the tunnel or
+ * mobile data.
+ */
+private fun subnetBroadcasts(context: Context): List<String> {
+    val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+    return localNetworks(context).flatMap { cm.getLinkProperties(it)?.linkAddresses.orEmpty() }.mapNotNull { la ->
+        val v4 = la.address as? Inet4Address ?: return@mapNotNull null
+        val prefix = la.prefixLength
+        if (prefix !in 1..30) return@mapNotNull null
+        val ip = ByteBuffer.wrap(v4.address).int
+        val host = -1 ushr prefix
+        val b = ByteBuffer.allocate(4).putInt(ip or host).array()
+        InetAddress.getByAddress(b).hostAddress
+    }.distinct()
+}

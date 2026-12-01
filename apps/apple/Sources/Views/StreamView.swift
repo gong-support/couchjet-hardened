@@ -1,0 +1,1453 @@
+import AVFoundation
+import SwiftUI
+
+struct StreamView: View {
+    let consoleID: Console.ID
+    @Environment(Library.self) private var library
+    @Environment(Controllers.self) private var controllers
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
+    @AppStorage(SettingKey.quality) private var quality = StreamQuality.auto
+    @AppStorage(SettingKey.hdr) private var hdr = true
+    @AppStorage(SettingKey.frameRate) private var frameRate = 60
+    @AppStorage(SettingKey.sharpen) private var sharpen = false
+    @AppStorage(SettingKey.upscale) private var upscale = false
+    @AppStorage(SettingKey.generatedFrames) private var generatedFrames = false
+    @AppStorage(SettingKey.deband) private var deband = false
+    @AppStorage(SettingKey.chroma) private var chroma = false
+    @AppStorage(SettingKey.microphone) private var microphone = false
+    @AppStorage(SettingKey.soundMuted) private var soundMuted = false
+    @AppStorage(SettingKey.soundVolume) private var soundVolume = 1.0
+    @State private var session = StreamSession()
+    @State private var video = VideoLayer()
+    /// Voice chat is part of this session (setting on and the Mac allows the microphone).
+    @State private var hasMic = false
+    @State private var controlsOwner = UUID()
+    /// Couchjet was left from another of its windows (library, Settings, a sheet): coming back
+    /// returns there, not to the game.
+    @State private var leftFromOtherWindow = false
+    /// Until this uptime, a Space switch away from the game undoes itself: the Dock switches
+    /// Spaces about 0.2 s after Couchjet handles the click.
+    @State private var holdSpaceUntil: TimeInterval = 0
+    @State private var window: PlatformWindow?
+    @State private var wentFullScreen = false
+    @State private var attempt = 0
+    /// The PlayStation Network sign-in sheet, over a failure that asks for it.
+    @State private var signingIn = false
+    @State private var chromeVisible = true
+    @State private var hideTask: Task<Void, Never>?
+    /// Brought up by holding PS: the bar stays until it is held again.
+    @State private var chromePinned = false
+    /// Whether this session asked for HDR, for the HDR switch.
+    @State private var askedHDR = false
+    /// When the picture first arrived, for the play-time readout.
+    @State private var playingSince: Date?
+    /// The details popover keeps the bar up; it is its own window, so hovering it moves nothing here.
+    @State private var detailsOpen = false
+    /// Set, to the name of the new setting, while the stream restarts for a Picture or HDR
+    /// change; the game keeps running.
+    @State private var switchingTo: String?
+    /// The Picture setting this session started with; Settings may change the stored one meanwhile.
+    @State private var runningQuality = StreamQuality.auto
+    /// The connecting screen has opened into the game since the last connect.
+    @State private var arrived = false
+    /// The quick menu is over the game (⌘K, the bar's grid button, or the Stream menu).
+    @State private var quickMenuOpen = false
+    /// A controller came or went, or the network turned bad.
+    @State private var toast: Toast?
+    /// Smoother motion said once that it can't keep up; the engine keeps retrying on its own,
+    /// so saying it again each time would only nag.
+    @State private var toldFramegenBehind = false
+    /// A network notice the quick menu held back, given once the game is back in view.
+    @State private var heldNetNotice: Toast?
+    @AppStorage(SettingKey.chimes) private var chimes = true
+    /// The game has been up and no disconnect sound has played for it yet.
+    @State private var owesGoodbye = false
+
+    #if os(macOS)
+    /// Picture in Picture: the game in a small window that floats over other apps.
+    @State private var mini = MiniWindow()
+    /// The setting: switching to another app puts the game in Picture in Picture.
+    @AppStorage(SettingKey.pictureInPicture) private var autoMini = false
+    #endif
+    private var isMini: Bool {
+        #if os(macOS)
+        mini.isOn
+        #else
+        false
+        #endif
+    }
+
+    /// Keys and the mouse are playing the game and the pointer is hidden (Mac).
+    private var pointerHeld: Bool {
+        #if os(macOS)
+        controllers.pointerCaptured
+        #else
+        false
+        #endif
+    }
+
+    #if os(macOS)
+    /// The pointer-release hint was shown in this window.
+    @State private var toldPointer = false
+    /// What `Controllers` needs to know to hold the pointer over this game (`PointerHold`).
+    private var pointerGame: PointerGame {
+        PointerGame(playing: session.phase == .streaming && !arrivalPending && switchingTo == nil,
+                    small: isMini, menuOpen: quickMenuOpen)
+    }
+
+    private func updatePointer() {
+        guard let window else { return }
+        let game = pointerGame
+        controllers.updatePointer(in: window, playing: game.playing, small: game.small, menuOpen: game.menuOpen)
+    }
+
+    /// Once per window, the first time the pointer is taken: how to get it back.
+    private func tellPointerRelease() {
+        guard !toldPointer, window?.isKeyWindow == true else { return }
+        toldPointer = true
+        toast = Toast(symbol: "computermouse", text: "Press Option and Command together to get the pointer back.")
+    }
+
+    private func clickedGame() {
+        guard let window else { return }
+        let game = pointerGame
+        controllers.clickedGame(in: window, playing: game.playing, small: game.small, menuOpen: game.menuOpen)
+    }
+    #endif
+
+    #if os(iOS)
+    /// The setting: leaving Couchjet mid-game keeps it showing in the system's small window.
+    @AppStorage(SettingKey.pictureInPicture) private var padPictureInPicture = false
+    /// While the game is up or briefly reconnecting, the engine feeds Picture in Picture.
+    private var feedsPictureInPicture: Bool {
+        padPictureInPicture && (session.phase == .streaming || session.phase == .reconnecting)
+    }
+    @AppStorage(SettingKey.touchControls) private var touchControls = true
+    private var touchControlsActive: Bool {
+        touchControls && controllers.pads.isEmpty && session.phase == .streaming && !arrivalPending
+            && !quickMenuOpen && switchingTo == nil
+    }
+    #endif
+
+    /// The first picture is in and the connecting screen is still opening onto it.
+    private var arrivalPending: Bool { session.phase == .streaming && !arrived }
+    private var showsConnecting: Bool {
+        session.phase == .waking || session.phase == .connecting || arrivalPending
+    }
+
+    var body: some View {
+        let console = library.console(consoleID)
+        ZStack {
+            Color.black.ignoresSafeArea()
+            // Always present, so the engine's layer is sized before the first frame.
+            VideoLayerView(video: video, sharpen: sharpen, upscale: upscale, generatedFrames: generatedFrames,
+                           deband: deband, chroma: chroma)
+                .ignoresSafeArea()
+            #if os(macOS)
+            // A click on the game (not the bar over it) takes the pointer again.
+            if pointerGame.playing, !pointerGame.small, !pointerGame.menuOpen, !pointerHeld {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture { clickedGame() }
+                    .ignoresSafeArea()
+            }
+            #endif
+
+            if let console {
+                // Outside the switch, so the first frame doesn't swap it for another view: it stays
+                // up and opens into the game.
+                if showsConnecting {
+                    ConnectingView(console: console, step: connectingStep(console), arriving: arrivalPending,
+                                   arrived: finishArrival, cancel: { dismiss() })
+                        .transition(.opacity)
+                }
+                Group {
+                    switch session.phase {
+                    case .streaming, .waking, .connecting:
+                        EmptyView()
+                    case .reconnecting:
+                        if switchingTo == nil { Reconnecting().ignoresSafeArea() }
+                    case .failed(let title, let message):
+                        failure(title: title, message: message, retryTitle: "Try Again")
+                    case .ended:
+                        failure(title: "Disconnected", message: "The connection to \(console.name) ended.",
+                                retryTitle: "Reconnect")
+                    }
+                }
+                .transition(.opacity)
+            }
+            // Over the game until the new picture arrives (the restart reports as reconnecting).
+            if let switchingTo, session.phase == .streaming || session.phase == .reconnecting {
+                SwitchingPicture(to: switchingTo)
+                    .transition(.asymmetric(
+                        insertion: .opacity.animation(.easeOut(duration: 0.5)),
+                        removal: .opacity.animation(.easeInOut(duration: 0.7))))
+            }
+            if quickMenuOpen, let console {
+                QuickMenu(consoleName: console.name, playingSince: playingSince,
+                          stats: session.stats, picture: session.format?.summary,
+                          status: connectionStatus(session.netCheck, rttMs: session.stats.rttMs),
+                          pad: controllers.primary, micMuted: hasMic ? session.micMuted : nil,
+                          soundMuted: soundMuted, quality: runningQuality,
+                          hdr: console.model == .ps5 && screenShowsHDR ? askedHDR : nil,
+                          // The presenter never sharpens HDR, so the switch would claim nothing.
+                          sharpen: window?.onBuiltInDisplay == true && !streamIsHDR ? sharpen : nil,
+                          deband: deband, chroma: chroma,
+                          turningOff: session.isTurningOff,
+                          notice: session.turnOffError,
+                          setQuality: { quickMenuOpen = false; switchPicture(to: $0) },
+                          setHDR: { quickMenuOpen = false; switchHDR(to: $0) },
+                          toggleSharpen: { sharpen.toggle() },
+                          toggleDeband: { deband.toggle() }, toggleChroma: { chroma.toggle() },
+                          press: { controllers.tap($0) },
+                          toggleMic: toggleMic, toggleSound: { soundMuted.toggle() },
+                          resume: toggleQuickMenu, end: { dismiss() }, endAndRest: endAndRest)
+                    .transition(.opacity)
+            }
+        }
+        #if os(iOS)
+        // No controller: the game gets on-screen controls, under the bar and the notices.
+        .overlay { TouchControls(active: touchControlsActive, end: { dismiss() }) }
+        #endif
+        // Long enough to read the Wi-Fi advice, which used to hold the bar up for 6 s.
+        // The quick menu's controls own the bottom edge.
+        .toast($toast, edge: quickMenuOpen ? .top : .bottom, for: .seconds(5))
+        // Over the connecting screen; goes away when the game starts, the session ends or fails,
+        // or the window closes. Cancel ends the session like Stop Playing.
+        .sheet(isPresented: Binding(get: { session.passcode != nil }, set: { _ in })) {
+            PasscodeSheet(consoleName: console?.name ?? "your PlayStation",
+                          prompt: session.passcode ?? .checking,
+                          submit: { session.submitPasscode($0, console: consoleID, library: library) },
+                          cancel: {
+                              // The session ends even if the window stays (a sheet attached).
+                              session.end()
+                              dismiss()
+                          })
+        }
+        .overlay(alignment: .top) {
+            if session.phase == .streaming, !arrivalPending, !quickMenuOpen, chromeVisible, switchingTo == nil, !isMini, let console {
+                HUD(stats: session.stats, netCheck: session.netCheck, consoleName: console.name, turningOff: session.isTurningOff,
+                    notice: session.turnOffError, showDetails: $detailsOpen,
+                    picture: session.format?.summary ?? "–",
+                    quality: runningQuality, setQuality: switchPicture, pad: controllers.primary, playingSince: playingSince,
+                    micMuted: hasMic ? session.micMuted : nil,
+                    toggleMic: toggleMic, soundMuted: soundMuted, volume: $soundVolume,
+                    toggleSound: { soundMuted.toggle() }, pressPS: { controllers.tap(Controllers.psBit) },
+                    openMenu: toggleQuickMenu, pictureInPicture: miniAction, end: { dismiss() },
+                    endAndRest: endAndRest)
+                    .padding(.top, 14)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .miniControls(isMini: isMini,
+                      showing: isMini && chromeVisible && session.phase == .streaming && !quickMenuOpen,
+                      expand: toggleMini, end: { dismiss() })
+        .animation(.smooth(duration: 0.35), value: session.phase)
+        .animation(.smooth(duration: 0.3), value: chromeVisible)
+        .animation(Motion.settle, value: quickMenuOpen)
+        .onChange(of: isMini) { _, small in if small { quickMenuOpen = false } }
+        // Mid-game, a controller dying or waking is worth a word; it never covers the bar.
+        .onChange(of: controllers.pads) { old, new in
+            guard session.phase == .streaming else { return }
+            toast = Toast.padChange(old: old, new: new) ?? toast
+        }
+        .onChange(of: detailsOpen) { _, open in
+            // Closed because the bar was just hidden: leave it hidden.
+            if open { hideTask?.cancel(); chromeVisible = true } else if switchingTo == nil, chromeVisible { revealChrome() }
+        }
+        .navigationTitle(console?.name ?? "Game")
+        .onContinuousHover { phase in
+            // A held pointer still reports hovering as the mouse looks around; the bar stays down.
+            if case .active = phase, !pointerHeld { revealChrome() }
+        }
+        #if os(iOS)
+        // No pointer to move: a tap brings the bar back. Home bar and status bar stay out of the game.
+        .contentShape(Rectangle())
+        .onTapGesture { if session.phase == .streaming { revealChrome() } }
+        .statusBarHidden(session.phase == .streaming)
+        .persistentSystemOverlays(session.phase == .streaming ? .hidden : .automatic)
+        #endif
+        .background(WindowReader(window: $window))
+        .onChange(of: window) { _, window in
+            // The window's first didBecomeKey can come before it is known here.
+            if window?.isKeyWindow == true { library.activeStream = controlsOwner }
+            if session.phase == .streaming { enterFullScreen() }
+        }
+        // A verdict with advice is worth showing unasked; a great one waits for the pointer.
+        // Bad Wi-Fi or a VPN in the way gets a small notice at the bottom instead of the whole
+        // bar over the game; a VPN is named even on a great link.
+        .onChange(of: session.netCheck) { _, check in
+            guard let check, session.phase == .streaming else { return }
+            if check.fix == .turnOffVpn || check.grade == .poor {
+                let symbol = check.fix == .turnOffVpn ? "network.badge.shield.half.filled" : "wifi.exclamationmark"
+                let notice = Toast(symbol: symbol, text: check.advice)
+                // The quick menu shows the advice too, but it may be closed before it's read:
+                // the notice waits and comes up when the menu closes.
+                if quickMenuOpen { heldNetNotice = notice } else { toast = notice }
+            } else {
+                heldNetNotice = nil   // a newer, better verdict replaces one still waiting
+                if check.grade != .great { revealChrome(for: .seconds(6)) }
+            }
+        }
+        // The flag can stay set for good on a slow device, so a notice held back by the quick menu
+        // or a reconnect is given once the game is back in view.
+        .onChange(of: session.stats.framegenBehind) { tellFramegenBehind() }
+        .onChange(of: quickMenuOpen) { _, open in
+            guard !open else { return }
+            // One notice at a time: the held network one first; Smoother motion's stays untold
+            // and comes at the next chance.
+            if let notice = heldNetNotice, session.phase == .streaming {
+                heldNetNotice = nil
+                toast = notice
+            } else {
+                tellFramegenBehind()
+            }
+        }
+        .onChange(of: session.phase) { _, phase in
+            if phase == .streaming {
+                revealChrome()
+                enterFullScreen()
+                tellFramegenBehind()
+            } else if phase != .reconnecting {
+                controllers.resetFeedback()
+            }
+        }
+        // Start once the window is known, so the request matches the screen this window is on.
+        .task(id: StartKey(attempt: attempt, hasWindow: window != nil)) {
+            guard window != nil, let console = library.console(consoleID) else { return }
+            session.onFeedback = { [controllers] in controllers.apply($0) }
+            let options = options(for: console)
+            hasMic = options.microphone && AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
+            askedHDR = options.hdr
+            runningQuality = quality
+            await session.run(console, options: options, library: library)
+        }
+        .onChange(of: console == nil) { _, gone in if gone { dismiss() } }
+        #if os(macOS)
+        // Hidden: another Space in front, minimized, or fully covered.
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didChangeOcclusionStateNotification)) { note in
+            if (note.object as? NSWindow) === window { updateVisibility() }
+        }
+        #endif
+        .onChange(of: scenePhase) { _, phase in
+            updateVisibility()
+            #if os(iOS)
+            if phase == .background { endInBackground() }
+            if phase == .active { video.pip.returnToApp() }
+            #endif
+        }
+        .onChange(of: session.phase) { _, phase in
+            updateVisibility()
+            // A fresh connection earns a fresh arrival; coming back from Reconnecting doesn't,
+            // even when the link dropped mid-arrival.
+            if phase == .waking || phase == .connecting { arrived = false }
+            if phase == .reconnecting { arrived = true }
+            if phase != .streaming { quickMenuOpen = false }
+            // A fresh connect chimes; a Picture switch or a brief reconnect mid-game stays quiet.
+            if phase == .streaming {
+                if !arrived, switchingTo == nil { chime(.connect) }
+                owesGoodbye = true
+            }
+            switch phase {
+            case .ended, .failed:
+                sayGoodbye()
+                // The failure screen and its buttons need the full window; full screen only if
+                // Couchjet is in front, or it would pull the person out of their other app.
+                leaveMini(toFullScreen: AppActivity.isActive)
+            default: break
+            }
+            if phase == .streaming, playingSince == nil { playingSince = .now }
+            // The new session landed (or failed and says so): drop the switching screen.
+            switch phase {
+            case .streaming, .ended, .failed: if switchingTo != nil { withAnimation { switchingTo = nil } }
+            default: break
+            }
+        }
+        // The Stream menu (⌘., ⇧⌘., ⇧⌘M, ⌃⌘M) reaches this stream from any window.
+        // During a switch the stream is restarting: the Stream menu must not offer Turn Off or Mute.
+        .onChange(of: ControlsState(phase: switchingTo != nil ? .connecting : session.phase, turningOff: session.isTurningOff,
+                                    micMuted: hasMic ? session.micMuted : nil, soundMuted: soundMuted,
+                                    name: console?.name, mini: isMini),
+                  initial: true) { _, state in publishControls(state) }
+        // Sound is set at start (StreamOptions); this re-applies it at the first picture and on
+        // every change while streaming.
+        .onChange(of: SoundState(streaming: session.phase == .streaming, muted: soundMuted, volume: soundVolume)) { _, state in
+            guard state.streaming else { return }
+            session.setGameSound(muted: state.muted, volume: state.volume, console: consoleID, library: library)
+        }
+        #if os(macOS)
+        // Keys and the mouse play the game once it is up and full size; the quick menu, Picture
+        // in Picture, a reconnect or the end gives the pointer back. Coming back from another
+        // window or app takes a click on the game.
+        .modifier(PointerWatch(game: pointerGame, window: window, held: controllers.pointerCaptured,
+                               update: updatePointer, heldNow: tellPointerRelease))
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { note in
+            guard (note.object as? NSWindow) === window else { return }
+            library.activeStream = controlsOwner
+            // This game's window is now the one keys and the mouse would play.
+            updatePointer()
+        }
+        // Switching back to Couchjet (⌘Tab, Unhide) returns to the game, even from another Space.
+        // A Dock click on Couchjet is handled in AppDelegate.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willHideNotification)) { _ in
+            leftFromOtherWindow = NSApp.keyWindow.map { $0 !== window } ?? false
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willResignActiveNotification)) { _ in
+            if !NSApp.isHidden { leftFromOtherWindow = NSApp.keyWindow.map { $0 !== window } ?? false }
+        }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.activeSpaceDidChangeNotification)) { _ in
+            guard session.phase.isLive, let window else { return }
+            streamLog.info("space changed: game onActiveSpace=\(window.isOnActiveSpace, privacy: .public) key=\(window.isKeyWindow, privacy: .public)")
+            guard ProcessInfo.processInfo.systemUptime < holdSpaceUntil, NSApp.isActive,
+                  !window.isOnActiveSpace, !LastClick.recentlyHit(otherThan: window) else { return }
+            holdSpaceUntil = 0
+            showWindow(retry: false)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
+            autoEnterMini()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didUnhideNotification)) { _ in bringBack() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            returnFromMini()
+            bringBack()
+        }
+        #else
+        .onReceive(NotificationCenter.default.publisher(for: UIWindow.didBecomeKeyNotification)) { note in
+            if (note.object as? UIWindow) === window { library.activeStream = controlsOwner }
+        }
+        .onChange(of: feedsPictureInPicture, initial: true) { _, on in video.pip.setEnabled(on) }
+        #endif
+        .onAppear {
+            #if os(macOS)
+            LastClick.install()
+            // The pad plays in the background while any game is small, however it got small or
+            // stopped being so (a full-screen exit that never finished gives up on its own).
+            mini.onChange = { [controllers, library, controlsOwner] on in
+                controllers.playsInBackground = on || library.streamControlsByWindow
+                    .contains { $0.key != controlsOwner && $0.value.inPictureInPicture }
+            }
+            #endif
+            controllers.streamWindows += 1
+            #if os(iOS)
+            // Closed from the small window while in another app: nobody sees the game, and a
+            // session left running holds the console.
+            video.pip.closedInBackground = { [session] in Self.endHoldingOn(session) }
+            #endif
+        }
+        .onDisappear {
+            // Stop Playing, Turn Off or a closed window. Quitting Couchjet stays silent.
+            sayGoodbye()
+            library.streamControlsByWindow[controlsOwner] = nil
+            if library.activeStream == controlsOwner { library.activeStream = nil }
+            hideTask?.cancel()
+            controllers.streamWindows -= 1
+            controllers.resetFeedback()
+            #if os(macOS)
+            controllers.releasePointer(from: window)
+            // MiniWindow puts the window back as it closes; the pad stays in the background only
+            // for another game still in Picture in Picture.
+            controllers.playsInBackground = library.streamControlsByWindow.values.contains(where: \.inPictureInPicture)
+            #else
+            video.pip.setEnabled(false)
+            #endif
+        }
+    }
+
+    /// What the connecting screen says is happening. Over the internet there are two steps
+    /// before connecting: PlayStation Network is asked, then a way to the console is found.
+    private func connectingStep(_ console: Console) -> String {
+        if session.phase == .waking { return "Waking up…" }
+        switch session.reaching {
+        case .askingPSN: return "Asking PlayStation Network…"
+        case .findingPath: return "Finding a path to your \(console.model.rawValue)…"
+        case nil: return "Connecting…"
+        }
+    }
+
+    /// The pad reaches its buttons (`Controllers` hands it to the UI once the stream isn't live);
+    /// Circle closes.
+    private func failure(title: String, message: String, retryTitle: String) -> some View {
+        // PlayStation Network wants a new sign-in: trying again can't work before that. The
+        // sheet opens here, over the failure (the library's own is in another window on the Mac
+        // and under this cover on iPad), and a sign-in that works tries again by itself.
+        let primary = session.needsSignIn
+            ? ScreenAction(title: "Sign In…", shortcut: .defaultAction) { signingIn = true }
+            : ScreenAction(title: retryTitle, shortcut: .defaultAction) { attempt += 1 }
+        return MessageScreen(
+            title: title, message: message, primary: primary,
+            secondary: ScreenAction(title: "Close", shortcut: .cancelAction) { dismiss() },
+            note: session.needsSignIn ? nil : VPN.notice(vpnOn: VPN.shared.isOn, situation: .connectFailed))
+            .padFocusScope(.sheet) { dismiss() }
+            .sheet(isPresented: $signingIn) {
+                PSNSignInSheet {
+                    Task {
+                        await library.signedInSettled()
+                        attempt += 1
+                    }
+                }
+            }
+    }
+
+    private func publishControls(_ state: ControlsState) {
+        library.streamControlsByWindow[controlsOwner] = StreamControls(
+            console: consoleID,
+            isLive: state.phase.isLive,
+            isPlaying: state.phase == .streaming,
+            show: { showWindow(retry: true) },
+            canEnd: !state.turningOff,
+            canTurnOff: state.phase == .streaming && !state.turningOff,
+            consoleName: state.name ?? "Console",
+            micMuted: state.phase == .streaming ? state.micMuted : nil,
+            end: { dismiss() }, endAndRest: endAndRest, toggleMic: toggleMic,
+            toggleSound: { soundMuted.toggle() }, soundMuted: state.soundMuted,
+            canQuickMenu: state.phase == .streaming, toggleQuickMenu: toggleQuickMenu,
+            toggleBar: toggleBar,
+            canPictureInPicture: canMini && state.phase == .streaming, inPictureInPicture: state.mini,
+            togglePictureInPicture: toggleMini)
+    }
+
+    /// A full-screen stream lives in its own Space; after a switch away, AppKit brings back only
+    /// windows on the current Space. While the game is live, put it back in front and make it
+    /// key, unless Couchjet was left from another of its windows or the person clicked one to come
+    /// back. With several streams, only the one last in front returns.
+    #if os(macOS)
+    private func bringBack() {
+        guard !leftFromOtherWindow else { return }
+        // Give an activating click on another Couchjet window time to arrive. Dock clicks and
+        // ⌘Tab never reach Couchjet as clicks, so they bring the game back. Checked after the
+        // wait: the activation may have opened or keyed another stream.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            guard session.phase.isLive,
+                  library.activeStream == nil || library.activeStream == controlsOwner,
+                  let window, window.styleMask.contains(.fullScreen), !window.isKeyWindow,
+                  !LastClick.recentlyHit(otherThan: window) else { return }
+            streamLog.info("activate: returning to the game")
+            showWindow(retry: true)
+        }
+    }
+
+    /// Switching to another app while the game is in front puts it in Picture in Picture, when
+    /// the setting is on. Hiding Couchjet (⌘H) or leaving from another of its windows doesn't.
+    private func autoEnterMini() {
+        guard autoMini, !mini.isOn, canMini, !leftFromOtherWindow, !NSApp.isHidden,
+              let window, !window.isMiniaturized else { return }
+        streamLog.info("resign: game to picture in picture")
+        enterMini(window, automatic: true)
+    }
+
+    /// Back in Couchjet from the Dock or ⌘Tab: a game that went small on its own comes back to
+    /// full size. A click on the small window (or another Couchjet window) leaves it small.
+    private func returnFromMini() {
+        guard mini.isAutomatic else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            guard mini.isAutomatic, !LastClick.recentlyHit() else { return }
+            leaveMini()
+            window?.makeKeyAndOrderFront(nil)
+        }
+    }
+
+    private func enterMini(_ window: NSWindow, automatic: Bool = false) {
+        detailsOpen = false
+        quickMenuOpen = false
+        mini.enter(window, automatic: automatic)
+    }
+    #endif
+
+    /// Picture in Picture can start once the game is up and not mid-switch. Mac only for now:
+    /// iPadOS's needs the engine to hand frames to an `AVSampleBufferDisplayLayer`.
+    private var canMini: Bool {
+        #if os(macOS)
+        session.phase == .streaming && !arrivalPending && switchingTo == nil
+        #else
+        false
+        #endif
+    }
+
+    /// For the bar's Picture in Picture button.
+    private var miniAction: (() -> Void)? {
+        guard canMini else { return nil }
+        return { toggleMini() }
+    }
+
+    /// The Game menu's Picture in Picture, the bar's button, and a double-click on the small window.
+    private func toggleMini() {
+        #if os(macOS)
+        guard let window else { return }
+        if mini.isOn {
+            leaveMini()
+        } else if canMini {
+            enterMini(window)
+        }
+        #endif
+    }
+
+    private func leaveMini(toFullScreen: Bool = true) {
+        #if os(macOS)
+        guard mini.isOn, let window else { return }
+        mini.leave(window, toFullScreen: toFullScreen)
+        #endif
+    }
+
+
+
+    /// Front and key, from any Space. The Dock or Mission Control may still be switching Spaces
+    /// when this runs, so it checks once more after the switch would have finished.
+    private func showWindow(retry: Bool) {
+        #if os(macOS)
+        guard let window else {
+            streamLog.info("show: no window")
+            return
+        }
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
+        streamLog.info("show: key=\(window.isKeyWindow, privacy: .public) onActiveSpace=\(window.isOnActiveSpace, privacy: .public)")
+        guard retry else { return }
+        holdSpaceUntil = ProcessInfo.processInfo.systemUptime + 0.6
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+            streamLog.info("show+0.4: key=\(window.isKeyWindow, privacy: .public) onActiveSpace=\(window.isOnActiveSpace, privacy: .public) active=\(NSApp.isActive, privacy: .public)")
+            // The person may have moved on in the meantime: another app, another Couchjet window,
+            // or the game ended. A zero hold means the Space observer already showed it.
+            guard holdSpaceUntil != 0, NSApp.isActive, session.phase.isLive, self.window === window,
+                  !LastClick.recentlyHit(otherThan: window),
+                  !window.isKeyWindow || !window.isOnActiveSpace else { return }
+            showWindow(retry: false)
+        }
+        #endif
+        // iPadOS: the game is a full-screen cover over the library, already in front.
+    }
+
+    /// Opens or closes the quick menu; only once the game is up and not mid-switch.
+    private func toggleQuickMenu() {
+        // A notice already up would slide across the screen as its edge changes.
+        toast = nil
+        if quickMenuOpen {
+            quickMenuOpen = false
+            revealChrome()
+            return
+        }
+        // Not in Picture in Picture: the pad's PS button would open it in a small window,
+        // possibly behind another app.
+        guard session.phase == .streaming, !arrivalPending, switchingTo == nil, !isMini else { return }
+        detailsOpen = false
+        hideTask?.cancel()
+        quickMenuOpen = true
+    }
+
+    /// The connecting screen has opened onto the game: hand over, and give the bar its full time on screen.
+    private func finishArrival() {
+        guard !arrived else { return }
+        withAnimation(.smooth(duration: 0.35)) { arrived = true }
+        if session.phase == .streaming { revealChrome() }
+    }
+
+    private func chime(_ moment: Chime.Moment) {
+        if chimes, !soundMuted { Chime.play(moment, volume: soundVolume) }
+    }
+
+    private func sayGoodbye() {
+        guard owesGoodbye else { return }
+        owesGoodbye = false
+        chime(.disconnect)
+    }
+
+    private func toggleMic() {
+        guard hasMic else { return }
+        session.setMicMuted(!session.micMuted, console: consoleID, library: library)
+    }
+
+    #if os(iOS)
+    /// iPadOS suspends Couchjet soon after it leaves the screen, and a suspended session holds the
+    /// console: it refuses every other device until it gives up on us, minutes later. So the
+    /// session ends here, with a few seconds of background time to say goodbye; coming back
+    /// shows Disconnected with Reconnect.
+    ///
+    /// Unless Picture in Picture took the game into the small window: it opens as the app leaves,
+    /// so this waits a moment for it. Closing the small window ends the session then
+    /// (`PadPictureInPicture.closedInBackground`).
+    private func endInBackground() {
+        guard session.phase.isLive else { return }
+        guard feedsPictureInPicture else { return Self.endHoldingOn(session) }
+        Self.holdBackground("Wait for Picture in Picture", seconds: 1) { [session, pip = video.pip] in
+            if !pip.isActive, UIApplication.shared.applicationState == .background { Self.endHoldingOn(session) }
+        }
+    }
+
+    /// Ends `session` from the background, with a few seconds of background time to say goodbye
+    /// to the console.
+    private static func endHoldingOn(_ session: StreamSession) {
+        guard session.phase.isLive else { return }
+        streamLog.info("background: ending the session to free the console")
+        session.end()
+        holdBackground("End stream", seconds: 3) {}
+    }
+
+    /// Keeps Couchjet running in the background for `seconds`, then runs `then`.
+    private static func holdBackground(_ name: String, seconds: Double, then: @escaping () -> Void) {
+        let app = UIApplication.shared
+        var task = UIBackgroundTaskIdentifier.invalid
+        task = app.beginBackgroundTask(withName: name) { app.endBackgroundTask(task) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {
+            then()
+            app.endBackgroundTask(task)
+        }
+    }
+    #endif
+
+    private func updateVisibility() {
+        #if os(macOS)
+        guard let window else { return }
+        let visible = window.occlusionState.contains(.visible) && !window.isMiniaturized && scenePhase != .background
+        #else
+        // The cover fills the iPad's window; only leaving the app hides it.
+        guard window != nil else { return }
+        let visible = scenePhase != .background
+        #endif
+        session.setVideoVisible(visible, console: consoleID, library: library)
+    }
+
+    /// Picture and HDR are fixed when a stream starts, so the engine restarts the stream inside
+    /// the session; sound, mic and controllers carry on.
+    private func switchPicture(to new: StreamQuality) {
+        guard new != runningQuality, canRestart else { return }
+        quality = new
+        restart(switchingTo: new.title) { quality = runningQuality }
+    }
+
+    private func switchHDR(to on: Bool) {
+        guard on != askedHDR, canRestart else { return }
+        hdr = on
+        restart(switchingTo: on ? "HDR" : "standard color") { hdr = askedHDR }
+    }
+
+    private var canRestart: Bool { session.phase == .streaming && switchingTo == nil }
+
+    /// `undo` puts the setting back when the engine refuses the change.
+    private func restart(switchingTo name: String, undo: @escaping () -> Void) {
+        guard let console = library.console(consoleID) else { return }
+        detailsOpen = false
+        let options = options(for: console)
+        withAnimation { switchingTo = name }
+        Task {
+            if await session.changePicture(options, console: consoleID, library: library) {
+                askedHDR = options.hdr
+                runningQuality = quality
+            } else {
+                undo()
+                withAnimation { switchingTo = nil }
+                toast = Toast(symbol: "exclamationmark.triangle", text: "Couldn’t change the picture.")
+            }
+        }
+    }
+
+    private func endAndRest() {
+        guard let console = library.console(consoleID) else { return }
+        Task {
+            if await session.endAndRest(console, library: library) { dismiss() }
+        }
+    }
+
+    /// Game Mode only engages in full screen, so the stream goes full screen once the picture
+    /// first arrives. Only once: someone who leaves full screen stays out after a reconnect.
+    /// iPadOS: a no-op, the cover is already full screen.
+    private func enterFullScreen() {
+        #if os(macOS)
+        guard !wentFullScreen, let window else { return }
+        wentFullScreen = true
+        if !window.styleMask.contains(.fullScreen) { window.toggleFullScreen(nil) }
+        #endif
+    }
+
+    /// Ask for what the picture will actually fill, capped by the console and the Picture setting.
+    private func options(for console: Console) -> StreamOptions {
+        // 1080p is the most a console streams. A PS5 Pro refuses 1440p (live run 2026-11-26:
+        // "AvCap failed to initialize video"), and asking for it costs a failed attempt first.
+        let maxRows = 1080
+        // Smallest size that covers the picture: downscaling looks better than upscaling.
+        let fit = [540, 720, 1080].first { $0 >= targetPixelHeight } ?? maxRows
+        return StreamOptions(
+            resolution: quality.resolution(max: maxRows) ?? fit, fps: frameRate,
+            hdr: hdr && console.model == .ps5 && screenShowsHDR, microphone: microphone,
+            highQuality: quality.highQuality,
+            videoLayer: video.address,
+            soundMuted: soundMuted, soundVolume: Float(soundVolume))
+    }
+
+    /// The engine says the console streams HDR.
+    private var streamIsHDR: Bool { session.format?.hdr == true }
+
+    /// An HDR stream on a screen with no headroom gets tone-mapped down and looks worse than SDR,
+    /// so HDR is only asked for when the stream's screen can show it.
+    private var screenShowsHDR: Bool {
+        ((window?.display ?? .beforeWindow)?.hdrHeadroom ?? 1) > 1
+    }
+
+    /// Pixel rows the 16:9 picture will cover. The stream goes full screen on first frame unless
+    /// the person already left full screen, so the screen counts until then, the window after.
+    private var targetPixelHeight: Int {
+        #if os(iOS)
+        // iPadOS: the cover fills the window, which is the whole screen unless Stage Manager or Split View shrink it.
+        let scale = window?.windowScene?.screen.scale ?? 2
+        let points = window.map { min($0.bounds.height, $0.bounds.width * 9 / 16) } ?? 1080
+        return Int(points * scale)
+        #else
+        let screen = window?.screen ?? NSScreen.main
+        let scale = screen?.backingScaleFactor ?? 1
+        let fills = !wentFullScreen || window?.styleMask.contains(.fullScreen) == true
+        // In Picture in Picture the full-size picture counts, not the corner's.
+        let area = window.flatMap(mini.fullSizeArea(of:))
+            ?? (fills ? screen?.frame.size : window?.contentLayoutRect.size)
+        let points = area.map { min($0.height, $0.width * 9 / 16) } ?? 1080
+        return Int(points * scale)
+        #endif
+    }
+
+    /// Chrome shows on any pointer movement and fades after 2.5 s of stillness, unless pinned.
+    /// Smoother motion was asked for and this device can't make the frames in time: says why the
+    /// game looks less smooth than promised, once per window.
+    private func tellFramegenBehind() {
+        guard session.stats.framegenBehind, !toldFramegenBehind, session.phase == .streaming, !quickMenuOpen else { return }
+        toldFramegenBehind = true
+        toast = Toast(symbol: "gauge.with.dots.needle.33percent",
+                      text: "Smoother motion paused: this \(ThisDevice.name) can’t keep up. It will try again on its own.")
+    }
+
+    private func revealChrome(for hold: Duration = .seconds(2.5)) {
+        chromeVisible = true
+        hideTask?.cancel()
+        hideTask = Task {
+            try? await Task.sleep(for: hold)
+            // The quick menu keeps the pointer; the bar comes back when it closes.
+            if !Task.isCancelled, !quickMenuOpen {
+                if !chromePinned, !detailsOpen { chromeVisible = false }
+                #if os(macOS)
+                if session.phase == .streaming { NSCursor.setHiddenUntilMouseMoves(true) }
+                #endif
+            }
+        }
+    }
+
+    private func toggleBar() {
+        guard session.phase == .streaming, !arrivalPending, switchingTo == nil, !quickMenuOpen else { return }
+        hideTask?.cancel()
+        chromePinned = !chromeVisible
+        chromeVisible = chromePinned
+        if !chromeVisible { detailsOpen = false }
+        #if os(macOS)
+        NSCursor.setHiddenUntilMouseMoves(true)
+        #endif
+    }
+}
+
+/// Stand-in for the engine-owned `CAMetalLayer`. The real engine draws decoded frames here.
+private struct ConnectingView: View {
+    let console: Console
+    /// One line for what is happening now ("Connecting…").
+    let step: String
+    /// The first picture is in: play the arrival, then call `arrived`.
+    var arriving = false
+    var arrived: () -> Void = {}
+    let cancel: () -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Beat one: the waiting controls fall away, the name swells, light crosses the screen.
+    @State private var lift = false
+    /// Beat two: the screen opens from the center onto the game.
+    @State private var open = false
+
+    private static let light = Color(hex: 0x0070D1).mix(with: .white, by: 0.35)
+
+    var body: some View {
+        ZStack {
+            // Only the backdrop is masked; the controls have already left when the hole opens,
+            // and glass and the spinner stay out of the mask's compositing.
+            GeometryReader { geo in
+                let reach = hypot(geo.size.width, geo.size.height) * 1.3
+                ZStack {
+                    Backdrop(palette: console.palette, key: console.id, quiet: true)
+                        .scaleEffect(open ? 1.35 : 1)
+                    // One directional band of light, not a glow: it enters off one edge and leaves off the other.
+                    LinearGradient(colors: [.clear, Self.light.opacity(0.5), .clear],
+                                   startPoint: .leading, endPoint: .trailing)
+                        .frame(width: geo.size.width * 0.3, height: geo.size.height * 2)
+                        .rotationEffect(.degrees(16))
+                        .offset(x: lift ? geo.size.width : -geo.size.width)
+                        .blendMode(.plusLighter)
+                        .animation(.easeInOut(duration: 1.8), value: lift)
+                        .opacity(lift ? 1 : 0)
+                }
+                .frame(width: geo.size.width, height: geo.size.height)
+                .clipped()
+                // A widening hole with a soft edge: the game shows through from the middle out.
+                .mask {
+                    ZStack {
+                        Rectangle()
+                        Circle()
+                            .frame(width: open ? reach : 0, height: open ? reach : 0)
+                            .blur(radius: 40)
+                            .blendMode(.destinationOut)
+                    }
+                    .compositingGroup()
+                }
+            }
+            .ignoresSafeArea()
+
+            VStack(spacing: 0) {
+                Text(console.name)
+                    .screenTitle()
+                    .scaleEffect(lift ? 1.12 : 1)
+                    .blur(radius: open ? 12 : 0)
+                    .opacity(open ? 0 : 1)
+                Group {
+                        Text(step)
+                            .font(.title3.weight(.medium))
+                            .foregroundStyle(.secondary)
+                            .contentTransition(.opacity)
+                            .padding(.top, 4)
+                        ProgressView()
+                            .controlSize(.small)
+                            .padding(.top, 24)
+                        Button("Cancel", action: cancel)
+                            .buttonStyle(.glass)
+                            .controlSize(.large)
+                            .keyboardShortcut(.cancelAction)
+                            .disabled(arriving)
+                            .padding(.top, 28)
+                    }
+                .opacity(lift ? 0 : 1)
+                .offset(y: lift ? 10 : 0)
+            }
+            .padding(Layout.gutter)
+        }
+        .allowsHitTesting(!arriving)
+        .onChange(of: arriving, initial: true) { _, arriving in
+            if arriving { Task { await arrive() } }
+        }
+    }
+
+    /// About 2.4 s in all, slow enough to watch: the light takes its time across the glass, then
+    /// the screen opens. It hands over on a timer, not on an animation finishing, so the game is
+    /// never left covered.
+    private func arrive() async {
+        guard !reduceMotion else { return arrived() }
+        withAnimation(.easeOut(duration: 0.8)) { lift = true }
+        try? await Task.sleep(for: .milliseconds(800))
+        withAnimation(.easeInOut(duration: 1.5)) { open = true }
+        try? await Task.sleep(for: .milliseconds(1550))
+        arrived()
+    }
+}
+
+extension View {
+    /// Picture in Picture: two buttons in place of the bar, and a double-click for full size.
+    /// A no-op on iPad, which has no Picture in Picture yet.
+    @ViewBuilder
+    fileprivate func miniControls(isMini: Bool, showing: Bool, expand: @escaping () -> Void,
+                                  end: @escaping () -> Void) -> some View {
+        #if os(macOS)
+        // The double-click is on the picture only, under the buttons.
+        simultaneousGesture(TapGesture(count: 2).onEnded(expand), isEnabled: isMini)
+        .overlay {
+            if showing {
+                // On the picture's own edges: the hidden title bar still keeps a safe area at the top.
+                MiniControls(expand: expand, end: end)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .ignoresSafeArea()
+                    .transition(.opacity)
+            }
+        }
+        #else
+        self
+        #endif
+    }
+}
+
+/// A round glass button showing only its symbol, as on the stream bar; `small` for the
+/// Picture in Picture window.
+private struct GlassIconButton: View {
+    let title: String
+    let symbol: String
+    let help: String
+    var small = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol)
+                .labelStyle(.iconOnly)
+                .font((small ? Font.callout : .body).weight(.semibold))
+                .frame(width: small ? 14 : 18, height: small ? 14 : 18)
+                .contentTransition(.symbolEffect(.replace))
+        }
+        .buttonStyle(.glass)
+        .buttonBorderShape(.circle)
+        .controlSize(small ? .regular : .large)
+        .help(help)
+    }
+}
+
+#if os(macOS)
+/// Over the game in Picture in Picture, in place of the bar and the window's own buttons:
+/// close and back to full size, top-left where Safari's and the window's own sit.
+private struct MiniControls: View {
+    let expand: () -> Void
+    let end: () -> Void
+
+    var body: some View {
+        GlassEffectContainer(spacing: 6) {
+            HStack(spacing: 6) {
+                GlassIconButton(title: "Stop Playing", symbol: "xmark", help: "Stop playing (⌘.)", small: true, action: end)
+                GlassIconButton(title: "Back to Full Size", symbol: "pip.exit", help: "Back to full size (⌥⌘P)",
+                                small: true, action: expand)
+            }
+        }
+        .padding(8)
+        // Keeps the buttons readable over a bright game.
+        .background(alignment: .top) {
+            LinearGradient(colors: [.black.opacity(0.35), .clear], startPoint: .top, endPoint: .bottom)
+                .frame(height: 56)
+                .allowsHitTesting(false)
+        }
+    }
+}
+#endif
+
+private struct Reconnecting: View {
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.55)
+            VStack(spacing: 14) {
+                ProgressView().controlSize(.small)
+                Text("Reconnecting…")
+                    .font(.title3.weight(.medium))
+            }
+            .padding(.horizontal, 28)
+            .padding(.vertical, 20)
+            .glassEffect(.regular, in: .rect(cornerRadius: 20))
+        }
+        .ignoresSafeArea()
+        .transition(.opacity)
+    }
+}
+
+#if os(macOS)
+/// The last mouse-down inside Couchjet. Tells "clicked the library to come back" apart from a Dock
+/// click or ⌘Tab, which Couchjet never sees as clicks.
+@MainActor
+private enum LastClick {
+    private static var monitor: Any?
+    private static var window: ObjectIdentifier?
+    private static var time: TimeInterval = 0
+
+    static func install() {
+        guard monitor == nil else { return }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { event in
+            MainActor.assumeIsolated {
+                window = event.window.map(ObjectIdentifier.init)
+                time = event.timestamp
+            }
+            return event
+        }
+    }
+
+    /// A click in the last half second, in any Couchjet window but `target` when given.
+    static func recentlyHit(otherThan target: NSWindow? = nil) -> Bool {
+        ProcessInfo.processInfo.systemUptime - time < 0.5 && (target.map { window != ObjectIdentifier($0) } ?? true)
+    }
+}
+#endif
+
+private struct PointerGame: Equatable {
+    var playing: Bool
+    var small: Bool
+    var menuOpen: Bool
+}
+
+#if os(macOS)
+/// Tells `Controllers` whenever the game or its window changes, and says when the pointer is
+/// taken. Apart from the body, which is already near what the type checker takes.
+private struct PointerWatch: ViewModifier {
+    let game: PointerGame
+    let window: NSWindow?
+    let held: Bool
+    let update: () -> Void
+    let heldNow: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: game, initial: true) { update() }
+            .onChange(of: window) { update() }
+            .onChange(of: held) { _, held in if held { heldNow() } }
+    }
+}
+#endif
+
+private struct SoundState: Equatable {
+    let streaming: Bool
+    let muted: Bool
+    let volume: Double
+}
+
+private struct ControlsState: Equatable {
+    var phase: StreamSession.Phase
+    var turningOff: Bool
+    var micMuted: Bool?
+    var soundMuted: Bool
+    var name: String?
+    var mini: Bool
+}
+
+private struct StartKey: Hashable {
+    var attempt: Int
+    var hasWindow: Bool
+}
+
+/// Hands the hosting window to SwiftUI: here for full screen and screen size, in Settings to
+/// close its own window.
+struct WindowReader: PlatformViewWrapper {
+    @Binding var window: PlatformWindow?
+
+    final class Probe: PlatformView {
+        var onWindow: ((PlatformWindow?) -> Void)?
+        #if os(macOS)
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            onWindow?(window)
+        }
+        #else
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            onWindow?(window)
+        }
+        #endif
+    }
+
+    func make(_ context: Context) -> Probe {
+        let view = Probe()
+        // Deferred: AppKit can attach the view mid-update, when a state write would be dropped.
+        view.onWindow = { [$window] w in
+            DispatchQueue.main.async { if $window.wrappedValue !== w { $window.wrappedValue = w } }
+        }
+        return view
+    }
+}
+
+private struct HUD: View {
+    let stats: StreamStats
+    /// The engine's verdict; until it lands the label grades the round trip alone.
+    let netCheck: NetCheck?
+    let consoleName: String
+    let turningOff: Bool
+    let notice: String?
+    @Binding var showDetails: Bool
+    let picture: String
+    let quality: StreamQuality
+    let setQuality: @MainActor (StreamQuality) -> Void
+    /// The controller driving the console, for its battery.
+    let pad: Controllers.Pad?
+    let playingSince: Date?
+    /// nil when voice chat isn't part of this session.
+    let micMuted: Bool?
+    let toggleMic: () -> Void
+    let soundMuted: Bool
+    @Binding var volume: Double
+    let toggleSound: () -> Void
+    /// PS for a pad whose own PS button the system keeps (the Xbox button on iPad).
+    let pressPS: () -> Void
+    let openMenu: () -> Void
+    /// nil where Picture in Picture isn't offered (iPad) or can't start yet.
+    let pictureInPicture: (() -> Void)?
+    let end: () -> Void
+    let endAndRest: () -> Void
+
+    private static let levels = [1.0, 0.75, 0.5, 0.25]
+
+    private var soundIcon: String {
+        if soundMuted || volume == 0 { return "speaker.slash.fill" }
+        return volume < 0.34 ? "speaker.wave.1.fill" : volume < 0.67 ? "speaker.wave.2.fill" : "speaker.wave.3.fill"
+    }
+
+    private var statusText: String {
+        if turningOff { return "Turning off…" }
+        return notice ?? connectionStatus(netCheck, rttMs: stats.rttMs)
+    }
+
+    private var statusIcon: String {
+        if turningOff { return "power" }
+        if notice != nil { return "exclamationmark.circle" }
+        return netCheck?.grade == .poor ? "exclamationmark.triangle" : "wifi"
+    }
+
+    var body: some View {
+        GlassEffectContainer(spacing: 10) {
+            HStack(spacing: 10) {
+                Button { showDetails.toggle() } label: {
+                    HStack(spacing: 10) {
+                        Label(statusText, systemImage: statusIcon)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .contentTransition(.opacity)
+                        // The verdict's advice already names the round trip; the live grade doesn't.
+                        if stats.fps > 0, stats.rttMs.isFinite, !turningOff, notice == nil, statusText != netCheck?.advice {
+                            Text("\(Int(stats.rttMs.rounded())) ms · \(stats.fps) fps")
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .fixedSize()
+                                .monospacedDigit()
+                                .contentTransition(.numericText())
+                        }
+                    }
+                    .font(.body.weight(.semibold))
+                    .padding(.horizontal, 16)
+                    .frame(height: 40)
+                    .contentShape(.capsule)
+                }
+                .buttonStyle(.plain)
+                .glassEffect(.regular.interactive(), in: .capsule)
+                .help("Connection details")
+                .popover(isPresented: $showDetails, arrowEdge: .bottom) {
+                    StreamDetails(stats: stats, netCheck: netCheck, picture: picture, quality: quality, setQuality: setQuality, pad: pad, playingSince: playingSince)
+                }
+                if let pad, let level = pad.battery {
+                    Label {
+                        Text(level, format: .percent.precision(.fractionLength(0)))
+                            .monospacedDigit()
+                            .lineLimit(1)
+                            .fixedSize()
+                    } icon: {
+                        Image(systemName: BatteryGlyph.name(level: level, charging: pad.charging))
+                            .foregroundStyle(level < 0.2 && !pad.charging ? AnyShapeStyle(.red) : AnyShapeStyle(.primary))
+                    }
+                    .font(.body.weight(.semibold))
+                    .padding(.horizontal, 14)
+                    .frame(height: 40)
+                    .glassEffect(.regular, in: .capsule)
+                    .help(pad.charging ? "\(pad.name) is charging" : "\(pad.name) battery")
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Controller battery")
+                    .accessibilityValue(level.formatted(.percent.precision(.fractionLength(0))) + (pad.charging ? ", charging" : ""))
+                }
+                if let micMuted {
+                    Button(action: toggleMic) {
+                        Label(micMuted ? "Unmute" : "Mute", systemImage: micMuted ? "mic.slash.fill" : "mic.fill")
+                            .labelStyle(.iconOnly)
+                            .font(.body.weight(.semibold))
+                            .frame(width: 18, height: 18)
+                            .contentTransition(.symbolEffect(.replace))
+                            .foregroundStyle(micMuted ? .secondary : .primary)
+                    }
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.circle)
+                    .controlSize(.large)
+                    .help(micMuted ? "Your party can’t hear you. Click to talk (⇧⌘M)." : "Your party can hear you. Click to mute (⇧⌘M).")
+                    .accessibilityLabel(micMuted ? "Unmute microphone" : "Mute microphone")
+                }
+                Menu {
+                    Button(soundMuted ? "Unmute Game Sound" : "Mute Game Sound", action: toggleSound)
+                    // Nearest step, so a level set in Settings still shows a checkmark.
+                    Picker("Volume", selection: Binding(
+                        get: { Self.levels.min { abs($0 - volume) < abs($1 - volume) } ?? 1 },
+                        set: { volume = $0 })) {
+                        ForEach(Self.levels, id: \.self) { level in
+                            Text(level.formatted(.percent)).tag(level)
+                        }
+                    }
+                    .pickerStyle(.inline)
+                } label: {
+                    Label(soundMuted ? "Unmute game sound" : "Mute game sound", systemImage: soundIcon)
+                        .labelStyle(.iconOnly)
+                        .font(.body.weight(.semibold))
+                        .frame(width: 18, height: 18)
+                        .contentTransition(.symbolEffect(.replace))
+                        .foregroundStyle(soundMuted ? .secondary : .primary)
+                } primaryAction: {
+                    toggleSound()
+                }
+                .menuIndicator(.hidden)
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
+                .controlSize(.large)
+                .help(soundMuted ? "Game sound is off. Click to turn it on (⌃⌘M). Click and hold for volume."
+                                 : "Click to mute game sound (⌃⌘M). Click and hold for volume.")
+                GlassIconButton(title: "PS Button", symbol: "playstation.logo",
+                                help: "Press the PS button on the console", action: pressPS)
+                GlassIconButton(title: "Quick Menu", symbol: "square.grid.2x2.fill",
+                                help: "Quick menu (⌘K)", action: openMenu)
+                if let pictureInPicture {
+                    GlassIconButton(title: "Picture in Picture", symbol: "pip.enter",
+                                    help: "Keep playing in a small window over your other apps (⌥⌘P)",
+                                    action: pictureInPicture)
+                }
+                Menu {
+                    Button("Stop Playing", action: end)
+                    Button("Stop and Turn Off \(consoleName)", action: endAndRest)
+                } label: {
+                    Label("End", systemImage: "xmark")
+                        .labelStyle(.iconOnly)
+                        .font(.body.weight(.semibold))
+                        .frame(width: 18, height: 18)
+                } primaryAction: {
+                    end()
+                }
+                .menuIndicator(.hidden)
+                .disabled(turningOff)
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
+                .controlSize(.large)
+                .help("Stop playing. Click and hold for more.")
+            }
+        }
+    }
+}
+
+enum BatteryGlyph {
+    static func name(level: Float, charging: Bool) -> String {
+        if charging { return "battery.100percent.bolt" }
+        return switch level {
+        case ..<0.13: "battery.0percent"
+        case ..<0.38: "battery.25percent"
+        case ..<0.63: "battery.50percent"
+        case ..<0.88: "battery.75percent"
+        default: "battery.100percent"
+        }
+    }
+}
+
+/// The verdict's advice; a great verdict gives way to the live grade once the round trip slips.
+private func connectionStatus(_ check: NetCheck?, rttMs: Double) -> String {
+    let live = LinkInfo.Quality(rttMs: rttMs)
+    if let check, check.grade != .great || check.fix == .turnOffVpn || live == .excellent { return check.advice }
+    return live.label
+}
+
+/// Everything about the stream in one glance, opened from the status in the bar.
+/// Plain labels on the left, values on the right, like a Mac's Get Info panel.
+private struct StreamDetails: View {
+    let stats: StreamStats
+    let netCheck: NetCheck?
+    let picture: String
+    let quality: StreamQuality
+    let setQuality: @MainActor (StreamQuality) -> Void
+    let pad: Controllers.Pad?
+    let playingSince: Date?
+    #if os(iOS)
+    /// The form's measured height; an iOS Form has no height of its own.
+    @State private var height: CGFloat = 420
+    #endif
+
+    var body: some View {
+        // Until the first report lands every figure is zero; show a dash, not a fake reading.
+        let measured = stats.fps > 0 && stats.rttMs.isFinite
+        Form {
+            Section {
+                Picker("Picture", selection: Binding(get: { quality }, set: setQuality)) {
+                    ForEach(StreamQuality.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                LabeledContent("Resolution", value: picture)
+            } footer: {
+                Text("Changing the picture pauses it for a few seconds. Your game keeps running.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            Section {
+                LabeledContent("Delay") {
+                    if measured {
+                        let delay = Text("\(stats.rttMs.formatted(.number.precision(.fractionLength(0)))) ms").monospacedDigit()
+                        let grade = Text(LinkInfo.Quality(rttMs: stats.rttMs).label).foregroundStyle(.tertiary)
+                        Text("\(delay)  \(grade)")
+                    } else {
+                        Text("–")
+                    }
+                }
+                LabeledContent("Frame rate", value: !measured ? "–"
+                    : stats.fpsGenerated > 0 ? "\(stats.fps) fps · \(stats.fpsGenerated) made smoother"
+                    : "\(stats.fps) fps")
+                LabeledContent("Data", value: measured ? "\(stats.mbps.formatted(.number.precision(.fractionLength(1)))) Mbps" : "–")
+            } footer: {
+                if let netCheck {
+                    Text(netCheck.advice).font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            if pad != nil || playingSince != nil {
+                Section {
+                    if let pad {
+                        LabeledContent("Controller", value: pad.isDualSense ? "DualSense" : pad.name)
+                        if let level = pad.battery {
+                            LabeledContent("Battery") {
+                                let percent = Text(level, format: .percent.precision(.fractionLength(0))).monospacedDigit()
+                                let charging = Text(pad.charging ? "  Charging" : "").foregroundStyle(.tertiary)
+                                Text("\(percent)\(charging)")
+                            }
+                        }
+                    }
+                    if let playingSince {
+                        LabeledContent("Playing for") {
+                            Text(playingSince, style: .timer).monospacedDigit()
+                        }
+                    }
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
+        #if os(iOS)
+        // fixedSize collapses an iOS Form to zero height, so the popover never showed on iPad:
+        // size it to what the form measures instead.
+        .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentSize.height }) { _, h in
+            if h > 0 { height = h }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(width: 360, height: height)
+        .presentationCompactAdaptation(.popover)
+        #else
+        .scrollDisabled(true)
+        .frame(width: 320)
+        .fixedSize(horizontal: false, vertical: true)
+        #endif
+    }
+}
+
+extension StreamQuality {
+    /// Same words as Settings.
+    var title: String {
+        switch self {
+        case .auto: "Automatic"
+        case .sharp: "Sharpest"
+        case .balanced: "Balanced"
+        case .light: "Smoothest on slow Wi-Fi"
+        }
+    }
+}
+
+/// Over the last frame while the stream restarts with a new Picture or HDR setting.
+private struct SwitchingPicture: View {
+    let to: String
+    @State private var shown = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack {
+            // Frosts the frozen frame; the dim keeps the words readable on bright scenes.
+            Rectangle().fill(.ultraThinMaterial).opacity(0.6).ignoresSafeArea()
+            Rectangle().fill(.black.opacity(0.3)).ignoresSafeArea()
+            VStack(spacing: 10) {
+                ProgressView().controlSize(.large)
+                Text("Switching to \(to)…")
+                    .font(.title3.weight(.semibold))
+                    .padding(.top, 6)
+                Text("Back in a few seconds. Your game keeps running.")
+                    .foregroundStyle(.secondary)
+            }
+            .opacity(shown ? 1 : 0)
+            .scaleEffect(shown || reduceMotion ? 1 : 0.96)
+            .offset(y: shown || reduceMotion ? 0 : 8)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isModal)
+        .onAppear {
+            withAnimation(.smooth(duration: 0.6).delay(0.15)) { shown = true }
+            AccessibilityNotification.Announcement("Switching to \(to). Back in a few seconds.").post()
+        }
+    }
+}

@@ -1,0 +1,23 @@
+{
+  "clients": [
+    {
+      "duid": "00000007004000A1B2C3D4E5F60718293A4B5C6D7E8F9001122334455667788F",
+      "device": {
+        "type": "PS5",
+        "name": "PS5-Fixture",
+        "enabledFeatures": ["remotePlay", "remoteInstall"]
+      }
+    },
+    {
+      "duid": "0000000700400011223344556677889900aabbccddeeff00112233445566778a",
+      "device": {
+        "type": "PS5",
+        "name": "Bedroom PS5",
+        "enabledFeatures": ["remoteInstall"]
+      }
+    },
+    {
+      "device": { "name": "no duid", "enabledFeatures": [] }
+    }
+  ]
+}

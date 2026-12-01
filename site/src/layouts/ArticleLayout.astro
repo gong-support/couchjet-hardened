@@ -1,0 +1,150 @@
+---
+import SiteFooter from "../components/SiteFooter.astro";
+import Base from "./Base.astro";
+import { siteUrl } from "../config";
+import { articleSchema, breadcrumbSchema, formatLastUpdated, type Crumb } from "../lib/schema";
+
+interface Props {
+  title: string;
+  description: string;
+  path: string;
+  h1: string;
+  published: string;
+  modified: string;
+  author?: { name: string; url?: string };
+  draft?: boolean;
+  /** Pages that are not articles (the guides list) skip Article schema and the byline. */
+  article?: boolean;
+  breadcrumbs: Crumb[];
+}
+
+const { title, description, path, h1, published, modified, author, draft = false, article = true, breadcrumbs } = Astro.props;
+const schema = [
+  article ? articleSchema({ headline: h1, description, path, published, modified, author }) : null,
+  breadcrumbSchema(breadcrumbs),
+];
+---
+
+<Base
+  title={title}
+  description={description}
+  canonical={`${siteUrl}${path}`}
+  ogType={article ? "article" : "website"}
+  noindex={draft}
+  schema={schema}
+>
+  <header class="wrap flex items-center justify-between py-6">
+    <a href="/" class="font-logo text-logo tracking-logo text-ink uppercase">Couchjet</a>
+    <a href="/guides" class="inline-flex min-h-11 items-center text-ui text-ink/88 transition-colors hover:text-ink">Guides</a>
+  </header>
+
+  <main class="wrap pt-[clamp(2rem,8vh,5rem)] pb-[clamp(4rem,12vh,8rem)]">
+    <article class:list={["guide", article ? "max-w-[42rem]" : "max-w-[56rem]"]}>
+      {
+        draft && (
+          <p class="mb-6 text-caption text-ink/88">
+            Draft. Hidden from search and left out of the production build.
+          </p>
+        )
+      }
+      {
+        article && (
+          <a href="/guides" class="mb-6 inline-flex min-h-11 items-center text-ui !text-ink/88 !no-underline hover:!text-ink">&larr; Guides</a>
+        )
+      }
+      <h1 class="font-display text-h2 font-bold tracking-heading text-balance text-ink">{h1}</h1>
+      {
+        article && (
+          <p class="mt-4 text-ui text-ink/88">
+            By {author?.url ? <a href={author.url}>{author.name}</a> : (author?.name ?? "the Couchjet team")} &middot; Last checked{" "}
+            <time datetime={modified}>{formatLastUpdated(modified)}</time>
+          </p>
+        )
+      }
+      <div class="guide-body mt-10">
+        <slot />
+      </div>
+    </article>
+  </main>
+
+  <SiteFooter />
+</Base>
+
+<style is:global>
+  .guide-body {
+    font-size: var(--text-body);
+    line-height: 1.7;
+    color: color-mix(in srgb, var(--color-ink) 85%, white);
+  }
+  .guide-body > p:first-child {
+    font-size: var(--text-lead);
+    line-height: 1.5;
+    color: var(--color-ink);
+  }
+  .guide-body > p:first-child + p {
+    margin-top: 1rem;
+  }
+  .guide-body p,
+  .guide-body ul,
+  .guide-body ol {
+    margin-top: 1.1rem;
+  }
+  .guide-body h2 {
+    margin-top: 3rem;
+    font-size: var(--text-h3);
+    line-height: 1.25;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    color: var(--color-ink);
+    text-wrap: balance;
+  }
+  .guide-body ul {
+    list-style: disc;
+    padding-left: 1.4rem;
+  }
+  .guide-body ol {
+    list-style: decimal;
+    padding-left: 1.4rem;
+  }
+  .guide-body li {
+    margin-top: 0.5rem;
+    padding-left: 0.2rem;
+  }
+  .guide a {
+    color: var(--color-deep);
+    text-decoration: underline;
+    text-decoration-color: color-mix(in srgb, var(--color-deep) 35%, transparent);
+    text-underline-offset: 0.18em;
+    text-decoration-thickness: from-font;
+  }
+  .guide-body {
+    overflow-wrap: break-word;
+  }
+  .guide a:hover {
+    text-decoration-color: currentColor;
+  }
+  .guide-body strong {
+    color: var(--color-ink);
+    font-weight: 650;
+  }
+  .guide-body table {
+    display: block;
+    margin-top: 1.5rem;
+    overflow-x: auto;
+    border-collapse: collapse;
+    font-size: 1rem;
+    line-height: 1.5;
+    font-variant-numeric: tabular-nums;
+  }
+  .guide-body th,
+  .guide-body td {
+    padding: 0.7rem 1rem 0.7rem 0;
+    border-bottom: 1px solid color-mix(in srgb, var(--color-ink) 12%, transparent);
+    text-align: left;
+    vertical-align: top;
+  }
+  .guide-body th {
+    font-weight: 650;
+    color: var(--color-ink);
+  }
+</style>

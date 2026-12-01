@@ -1,0 +1,8 @@
+# Passed to uniffi-bindgen by scripts/build-rust.sh. A Kotlin exception already has `message`,
+# so error fields of that name are renamed. Kotlin code reads `.detail`, which is the same text.
+[crates.rp_ffi.bindings.kotlin.rename]
+"DiscoveryError.Network.message" = "detail"
+"PairingError.SignIn.message" = "detail"
+"PairingError.Other.message" = "detail"
+"FfiError.InvalidConfig.message" = "detail"
+"FfiError.Refused.message" = "detail"

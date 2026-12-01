@@ -1,0 +1,13 @@
+[package]
+name = "rp-core"
+description = "Remote Play session engine: session, stream, decode thread, events"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+getrandom = "0.4.3"
+rp-proto = { path = "../rp-proto" }
+rp-net = { path = "../rp-net" }
+rp-media = { path = "../rp-media" }
+rp-audio = { path = "../rp-audio" }

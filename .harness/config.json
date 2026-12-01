@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "default_branch": "main",
+  "agents": [
+    "claude"
+  ],
+  "commands": {
+    "setup": "cargo fetch",
+    "build": "cargo build --workspace && xcodebuild -project apps/apple/Couchjet.xcodeproj -scheme Couchjet build",
+    "test": "cargo test --workspace",
+    "lint": "cargo clippy --workspace --all-targets -- -D warnings",
+    "typecheck": "cargo check --workspace",
+    "run": "cargo run -p rp-cli -- play"
+  },
+  "core_flow": {
+    "description": "Decode H.264 and HEVC Annex-B video to frames (the stream's hot path) and run the rp CLI, with no PS5 needed",
+    "smoke_command": "cargo test -p rp-media --test decode && { cargo run -q -p rp-cli -- 2>&1 || true; } | grep -q 'rp stream'"
+  },
+  "protected_paths": [],
+  "human_only_areas": [],
+  "max_diff_lines": 400,
+  "maintainers": [],
+  "first_loop": {
+    "review": "",
+    "triage": ""
+  },
+  "max_open_agent_prs": 3,
+  "max_fix_attempts": 2
+}
