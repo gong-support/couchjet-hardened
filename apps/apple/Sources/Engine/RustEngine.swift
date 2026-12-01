@@ -79,19 +79,6 @@ final class EngineSessionRunner: Sendable {
         }
     }
 
-    /// As `connect`, through PlayStation Network: no address and no keys, the account finds the
-    /// console. Stopping also works while it is still being found.
-    static func connectOverInternet(
-        _ console: Console, internetID: String, options: StreamOptions
-    ) -> (EngineSessionRunner?, AsyncThrowingStream<SessionEvent, Error>) {
-        start(console, options: options, overInternet: true) { relay, microphone in
-            let config = EngineRemoteConfig(
-                consoleId: internetID, height: UInt32(options.resolution), fps: UInt32(options.fps),
-                hdr: options.hdr, microphone: microphone, highQuality: options.highQuality)
-            return try EngineStream.startRemote(config: config, events: relay, videoLayer: options.videoLayer)
-        }
-    }
-
     /// `open` starts the engine's stream; the second argument says whether the microphone is in.
     private static func start(
         _ console: Console, options: StreamOptions, overInternet: Bool,

@@ -470,7 +470,7 @@ final class Library {
         return name.count <= 64 && !name.contains(where: \.isNewline) ? name : nil
     }
 
-    /// The widget's Play link, `couchjet://play` with an optional `name`: plays that console, or
+    /// The widget's Play link, `couchjet-hardened://play` with an optional `name`: plays that console, or
     /// else the one last played, or the one a one-press play would pick; with none, Couchjet just
     /// comes forward on its list.
     func play(fromLink url: URL) async {
