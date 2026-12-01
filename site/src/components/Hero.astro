@@ -38,9 +38,9 @@ import Gloss from "./Gloss.astro";
       <Gloss />
     </div>
 
-    <nav class="wrap absolute top-5 left-1/2 flex -translate-x-1/2 items-center justify-between py-2.5">
+    <nav class="wrap absolute top-5 left-1/2 flex -translate-x-1/2 items-center justify-center py-2.5 sm:justify-between">
       <a href="#top" class="font-logo text-logo tracking-logo text-white uppercase">Couchjet</a>
-      <DownloadMenu />
+      <div class="hidden sm:block"><DownloadMenu /></div>
     </nav>
 
     <div class="wrap flex flex-col items-center text-center">

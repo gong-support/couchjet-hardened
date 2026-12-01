@@ -39,6 +39,7 @@ const canonical = canonicalProp ?? abs(Astro.url.pathname.replace(/(\/index)?(\.
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={abs("/og/og.jpg")} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="canonical" href={canonical} />
     <meta property="og:url" content={canonical} />
     <meta name="robots" content={noindex ? "noindex, follow" : "max-image-preview:large, max-snippet:-1"} />

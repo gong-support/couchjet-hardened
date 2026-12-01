@@ -39,7 +39,7 @@ const schema = [
   </header>
 
   <main class="wrap pt-[clamp(2rem,8vh,5rem)] pb-[clamp(4rem,12vh,8rem)]">
-    <article class:list={["guide", article ? "max-w-[42rem]" : "max-w-[56rem]"]}>
+    <article class:list={["guide", article ? "max-w-[40rem]" : "max-w-[56rem]"]}>
       {
         draft && (
           <p class="mb-6 text-caption text-ink/88">
@@ -73,7 +73,7 @@ const schema = [
 <style is:global>
   .guide-body {
     font-size: var(--text-body);
-    line-height: 1.7;
+    line-height: 1.6;
     color: color-mix(in srgb, var(--color-ink) 85%, white);
   }
   .guide-body > p:first-child {
@@ -94,7 +94,7 @@ const schema = [
     font-size: var(--text-h3);
     line-height: 1.25;
     font-weight: 700;
-    letter-spacing: -0.015em;
+    letter-spacing: var(--tracking-title);
     color: var(--color-ink);
     text-wrap: balance;
   }

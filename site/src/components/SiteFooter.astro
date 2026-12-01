@@ -18,17 +18,17 @@ const links = [
     <nav aria-label="Footer" class="flex flex-wrap gap-x-7 text-ui">
       {
         links.map((l) => (
-          <a class="inline-flex min-h-11 items-center text-ink/90 transition-colors duration-150 hover:text-ink" href={l.href}>
+          <a class="inline-flex min-h-11 items-center text-ink/88 transition-colors duration-150 hover:text-ink" href={l.href}>
             {l.label}
           </a>
         ))
       }
     </nav>
 
-    <p class="mt-8 max-w-none text-caption text-ink/88">
+    <p class="mt-8 max-w-[30rem] text-caption text-ink/88">
       Not affiliated with or endorsed by Sony Interactive Entertainment. PlayStation and PS5 are trademarks of their owner.
     </p>
-    <p class="mt-5 max-w-none text-caption text-ink/88">
+    <p class="mt-5 max-w-[30rem] text-caption text-ink/88">
       &copy; {year} Couchjet &middot; Free and open source under the GNU AGPL v3.
     </p>
   </div>
@@ -42,7 +42,7 @@ const links = [
 <style>
   .signature-clip {
     /* Sized so the word spans exactly the content column (3.456em wide) and lines up with the text above. */
-    font-size: calc(min(100vw - 2 * clamp(1.5rem, 6vw, 6rem), 72rem) / 3.456);
+    font-size: calc(min(100vw - 2 * clamp(1.5rem, 6vw, 6rem), 80rem) / 3.456);
     height: 0.76em;
     -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 44%, rgb(0 0 0 / 0.95) 52%, rgb(0 0 0 / 0.87) 60%, rgb(0 0 0 / 0.76) 67%, rgb(0 0 0 / 0.63) 73%, rgb(0 0 0 / 0.49) 79%, rgb(0 0 0 / 0.35) 85%, rgb(0 0 0 / 0.22) 90%, rgb(0 0 0 / 0.11) 94%, rgb(0 0 0 / 0.03) 97%, transparent 100%);
     mask-image: linear-gradient(to bottom, #000 0%, #000 44%, rgb(0 0 0 / 0.95) 52%, rgb(0 0 0 / 0.87) 60%, rgb(0 0 0 / 0.76) 67%, rgb(0 0 0 / 0.63) 73%, rgb(0 0 0 / 0.49) 79%, rgb(0 0 0 / 0.35) 85%, rgb(0 0 0 / 0.22) 90%, rgb(0 0 0 / 0.11) 94%, rgb(0 0 0 / 0.03) 97%, transparent 100%);
