@@ -86,16 +86,12 @@ import Gloss from "./Gloss.astro";
 </style>
 
 <script>
-  import { animate, ease, go, hover, reduced, spring, stagger, whileSeen } from "../lib/motion";
+  import { animate, ease, go, hover, reduced, spring, whileSeen } from "../lib/motion";
 
   if (!reduced()) {
-    // The copy settles in once on load, staggered.
-    const copy = document.querySelectorAll<HTMLElement>("#top .wrap.flex-col > *");
-    animate(copy, { y: [14, 0] }, { duration: 0.8, delay: stagger(0.08), ease: ease.out });
-
     // The wheel dot scrolls, eases back, and goes again, while the hero is on screen.
     const wheel = document.querySelector(".wheel");
-    if (wheel) whileSeen(wheel, () => animate(wheel, { y: [0, 6, 0], opacity: [1, 0.2, 1] }, { duration: 2.6, ease: ease.inOut, repeat: Infinity, repeatDelay: 0.4 }));
+    if (wheel) whileSeen(wheel, () => animate(wheel, { transform: ["translateY(0px)", "translateY(6px)", "translateY(0px)"], opacity: [1, 0.2, 1] }, { duration: 2.6, ease: ease.inOut, repeat: Infinity, repeatDelay: 0.4 }));
   }
 
   // The pill lightens a touch and its arrow leans out on hover. Not gated on reduced motion: `go` then switches state at once, so the hover still reads.
@@ -104,10 +100,10 @@ import Gloss from "./Gloss.astro";
   if (pill && arrow) {
     hover(pill, () => {
       go(pill, { backgroundColor: "rgba(6, 13, 31, 0.5)", color: "rgb(255, 255, 255)" }, { duration: 0.25 });
-      go(arrow, { x: 2, y: -2 }, spring(0.3, 0.25));
+      go(arrow, { transform: "translate(2px, -2px)" }, spring(0.3, 0));
       return () => {
-        go(pill, { backgroundColor: "rgba(6, 13, 31, 0.34)", color: "rgba(255, 255, 255, 0.82)" }, { duration: 0.35 });
-        go(arrow, { x: 0, y: 0 }, spring(0.4, 0));
+        go(pill, { backgroundColor: "rgba(6, 13, 31, 0.34)", color: "rgba(255, 255, 255, 0.82)" }, { duration: 0.25, ease: ease.hover });
+        go(arrow, { transform: "translate(0px, 0px)" }, spring(0.4, 0));
       };
     });
   }

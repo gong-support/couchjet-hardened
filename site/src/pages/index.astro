@@ -84,7 +84,7 @@ const only = [
 ];
 // Apple Pencil: one matte white cylinder lit from above and a little from the left. Down the side: highlight, core shadow, a band of light bounced back off the frame, then the dark of the contact.
 const pencilShade: [number, string][] = [[0, "#e6e8ec"], [0.06, "#f8f9fa"], [0.18, "#ffffff"], [0.4, "#f1f3f5"], [0.6, "#dde0e5"], [0.79, "#b4b9c1"], [0.9, "#c5c9d0"], [0.97, "#a4a9b1"], [1, "#8a8f98"]];
-const pencilOutline = "M17 0H163A3 3 0 0 1 166 3V5.9A3 3 0 0 1 163 8.9H17L1.2 5.45A1 1 0 0 1 1.2 3.45Z";
+const pencilOutline = "M17 0H162.1A3.9 3.9 0 0 1 166 3.9V5A3.9 3.9 0 0 1 162.1 8.9H17L1.2 5.45A1 1 0 0 1 1.2 3.45Z";
 const channels = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 const shadeAt = (t: number) => {
   const i = Math.max(1, pencilShade.findIndex(([offset]) => offset >= t));
@@ -150,7 +150,9 @@ const pencilCone = Array.from({ length: 28 }, (_, i) => {
               </defs>
               <!-- Two shadows where it rests: a wide soft one that dims the frame's bright edge, and a tight dark line right at the contact. -->
               <rect x="5" y="8.7" width="163.5" height="1.1" fill="url(#pencil-cast)" fill-opacity="0.55" filter="url(#pencil-softer)" />
-              <rect x="16" y="8.78" width="150.6" height="0.34" fill="#000" fill-opacity="0.8" filter="url(#pencil-soft)" />
+              <rect class="pencil-contact" x="16" y="8.78" width="148.4" height="0.34" fill="#000" fill-opacity="0.8" filter="url(#pencil-soft)" />
+              <!-- The pencil itself, apart from its shadows, so it can lift off the frame while they stay on it. -->
+              <g class="pencil-body">
               <g clip-path="url(#pencil-shape)">
                 <rect x="17" width="149" height="8.9" fill="url(#pencil-round)" />
                 {pencilCone.map((band) => <path d={band.d} fill={band.fill} stroke={band.fill} stroke-width="0.06" />)}
@@ -162,10 +164,13 @@ const pencilCone = Array.from({ length: 28 }, (_, i) => {
                 <rect x="18" y="1.05" width="144" height="0.85" fill="#fff" fill-opacity="0.75" filter="url(#pencil-soft)" />
                 <rect x="15" y="8.45" width="151" height="0.45" fill="#17191d" fill-opacity="0.3" filter="url(#pencil-soft)" />
                 <!-- The cap end turns away from the light. -->
-                <rect x="161.5" width="4.5" height="8.9" fill="url(#pencil-end)" />
+                <rect x="160.2" width="5.8" height="8.9" fill="url(#pencil-end)" />
                 <rect width="166" height="8.9" filter="url(#pencil-grain)" opacity="0.14" />
               </g>
               <path d={pencilOutline} fill="none" stroke="#707682" stroke-opacity="0.4" stroke-width="0.1" />
+              </g>
+              <!-- Hover area: the whole pencil and the gap it opens, so lifting it never moves it out from under the pointer. -->
+              <rect class="pencil-hit" y="-2.5" width="166" height="12" fill="none" pointer-events="all" />
             </svg>
             <div class="ipad-bezel">
               <span class="ipad-camera" aria-hidden="true"></span>
@@ -290,7 +295,7 @@ const pencilCone = Array.from({ length: 28 }, (_, i) => {
   // Not the comparison rows: moving a row would open a gap in the Couchjet column's tint above it.
   if (calm) {
     for (const el of document.querySelectorAll<HTMLElement>("main h2, main .faq")) {
-      scroll(animate(el, { y: [14, 0] }, { ease: "linear" }), { target: el, offset: ["start end", "start 0.72"] });
+      scroll(animate(el, { transform: ["translateY(14px)", "translateY(0px)"] }, { ease: "linear" }), { target: el, offset: ["start end", "start 0.72"] });
     }
   }
 
@@ -303,15 +308,15 @@ const pencilCone = Array.from({ length: 28 }, (_, i) => {
       if (f.getBoundingClientRect().top < innerHeight * 0.9) continue;
       const { strokes, text } = parts(f);
       set(strokes, { pathLength: 0 });
-      set(text, { y: 14 });
+      set(text, { transform: "translateY(14px)" });
     }
     let k = 0;
     inView(feats, (el) => {
       const { strokes, text } = parts(el as HTMLElement);
-      const d = k++ * 0.12;
+      const d = k++ * 0.06;
       setTimeout(() => (k = 0), 60);
       animate(strokes, { pathLength: 1 }, { duration: 1.3, delay: d, ease: ease.draw });
-      animate(text, { y: 0 }, { duration: 1, delay: d + 0.38, ease: ease.out });
+      animate(text, { transform: "translateY(0px)" }, { duration: 1, delay: d + 0.38, ease: ease.out });
     }, { amount: 0.3, margin: "0px 0px -6% 0px" });
 
     // Hover: the icon does one small thing that fits it. Each entry is [target, state on hover, state at rest, own timing].
@@ -319,15 +324,15 @@ const pencilCone = Array.from({ length: 28 }, (_, i) => {
     type Fx = (svg: SVGElement) => [Element | Element[], Record<string, unknown>, Record<string, unknown>?, Record<string, unknown>?][];
     const kids = (svg: SVGElement) => [...svg.children];
     const fx: Record<string, Fx> = {
-      layers: (s) => [[kids(s)[0], { y: -2.5 }, { y: 0 }], [kids(s).at(-1)!, { y: 2.5 }, { y: 0 }]],
-      zap: (s) => [[s, { scale: 1.18, rotate: -10 }, { scale: 1, rotate: 0 }]],
-      code: (s) => [[s, { scaleX: 1.18 }, { scaleX: 1 }]],
-      pad: (s) => [[s, { rotate: -8, scale: 1.08 }, { rotate: 0, scale: 1 }]],
-      click: (s) => [[s, { scale: 1.15, x: 1, y: 1 }, { scale: 1, x: 0, y: 0 }]],
-      pip: (s) => [[kids(s).at(-1)!, { x: -3, y: -2 }, { x: 0, y: 0 }]],
-      play: (s) => [[s, { scale: 1.14 }, { scale: 1 }]],
-      alert: (s) => [[s, { rotate: [0, -10, 10, 0] }, undefined, { duration: 0.5, ease: ease.inOut }]],
-      swap: (s) => [[s, { scaleX: -1 }, { scaleX: 1 }]],
+      layers: (s) => [[kids(s)[0], { y: -1 }, { y: 0 }], [kids(s).at(-1)!, { y: 1 }, { y: 0 }]],
+      zap: (s) => [[s, { rotate: -4 }, { rotate: 0 }]],
+      code: (s) => [[s, { scale: 1.05 }, { scale: 1 }]],
+      pad: (s) => [[s, { rotate: -3 }, { rotate: 0 }]],
+      click: (s) => [[s, { x: 1, y: 1 }, { x: 0, y: 0 }]],
+      pip: (s) => [[kids(s).at(-1)!, { x: -1.5, y: -1 }, { x: 0, y: 0 }]],
+      play: (s) => [[s, { scale: 1.05 }, { scale: 1 }]],
+      alert: (s) => [[s, { rotate: [0, -4, 4, 0] }, undefined, { duration: 0.6, ease: ease.inOut }]],
+      swap: (s) => [[s, { x: 1.5 }, { x: 0 }]],
     };
     for (const f of feats) {
       const make = fx[f.dataset.anim ?? ""];
@@ -335,31 +340,55 @@ const pencilCone = Array.from({ length: 28 }, (_, i) => {
       hover(f, () => {
         const svg = f.querySelector("svg")!;
         const steps = make(svg);
-        for (const [t, on, , timing] of steps) go(t as never, on, timing ?? spring(0.32, 0.3));
+        for (const [t, on, , timing] of steps) go(t as never, on, timing ?? spring(0.45, 0));
         return () => {
-          for (const [t, , off] of steps) if (off) go(t as never, off, spring(0.4, 0));
+          for (const [t, , off] of steps) if (off) go(t as never, off, spring(0.45, 0));
         };
       });
     }
+  }
+
+  // The pencil comes a hair off its magnets under the pointer and clicks back when the pointer leaves. Mouse only: a slower pull away, a quicker snap home.
+  const pencil = document.querySelector<SVGElement>(".ipad-pencil");
+  const pencilBody = pencil?.querySelector<SVGElement>(".pencil-body");
+  const pencilContact = pencil?.querySelector<SVGElement>(".pencil-contact");
+  if (pencil && pencilBody && pencilContact && calm && matchMedia("(hover: hover) and (pointer: fine)").matches) {
+    hover(pencil, () => {
+      go(pencilBody, { y: "-13%", rotate: -0.35 }, spring(0.28, 0));
+      go(pencilContact, { opacity: 0.25 }, spring(0.28, 0));
+      return () => {
+        go(pencilBody, { y: "0%", rotate: 0 }, spring(0.2, 0.3));
+        go(pencilContact, { opacity: 1 }, spring(0.2, 0));
+      };
+    });
   }
 
   // Tilt the iPad toward the pointer on a spring, and let the glare follow. Mouse-class pointers only.
   const ipad = document.querySelector<HTMLElement>(".ipad");
   const body = ipad?.querySelector<HTMLElement>(".ipad-body");
   if (ipad && body && calm && matchMedia("(hover: hover) and (pointer: fine)").matches) {
-    const max = { x: 1, y: 1.6 };
+    const max = { x: 0.6, y: 1 };
+    const glare = ipad.querySelector<HTMLElement>(".ipad-glare")!;
+    const tilt = { type: "spring", stiffness: 60, damping: 16, mass: 1.2 } as const;
+    // Animated custom properties need a starting value to read from.
+    const rest = { "--gx": "12%", "--gy": "0%" };
+    for (const [k, v] of Object.entries(rest)) glare.style.setProperty(k, v);
+    body.style.willChange = "transform";
+    // Read when the box can have moved, not on every pointer move: the tilt is too small to shift it much.
+    let r = ipad.getBoundingClientRect();
+    const measure = () => { r = ipad.getBoundingClientRect(); };
+    ipad.addEventListener("pointerenter", measure);
+    addEventListener("scroll", measure, { passive: true });
+    addEventListener("resize", measure);
     ipad.addEventListener("pointermove", (e) => {
-      const r = ipad.getBoundingClientRect();
       const nx = ((e.clientX - r.left) / r.width) * 2 - 1;
       const ny = ((e.clientY - r.top) / r.height) * 2 - 1;
-      animate(body, { rotateX: -ny * max.x, rotateY: nx * max.y }, { type: "spring", stiffness: 70, damping: 16, mass: 1.1 });
-      ipad.style.setProperty("--gx", `${((nx + 1) * 50).toFixed(1)}%`);
-      ipad.style.setProperty("--gy", `${((ny + 1) * 50).toFixed(1)}%`);
+      animate(body, { rotateX: -ny * max.x, rotateY: nx * max.y }, tilt);
+      animate(glare, { "--gx": `${(nx + 1) * 50}%`, "--gy": `${(ny + 1) * 50}%` }, tilt);
     });
     ipad.addEventListener("pointerleave", () => {
-      animate(body, { rotateX: 0, rotateY: 0 }, { type: "spring", stiffness: 60, damping: 16, mass: 1.2 });
-      ipad.style.removeProperty("--gx");
-      ipad.style.removeProperty("--gy");
+      animate(body, { rotateX: 0, rotateY: 0 }, tilt);
+      animate(glare, rest, tilt);
     });
   }
 </script>
@@ -370,7 +399,6 @@ const pencilCone = Array.from({ length: 28 }, (_, i) => {
   .ipad-body {
     position: relative;
     margin-top: 3cqw; /* room for the pencil on the top edge */
-    will-change: transform;
     aspect-ratio: 100 / 58.25;
     padding: 0.3cqw;
     border-radius: 3.4cqw;
@@ -383,6 +411,8 @@ const pencilCone = Array.from({ length: 28 }, (_, i) => {
   }
   /* 166 mm of pencil on a 281.6 mm iPad is 59% of the width; it rests on the edge, centred over the camera. Its shadows are drawn inside the SVG, on the frame only: there is no surface under the overhanging tip to catch one. */
   .ipad-pencil { position: absolute; left: 50%; bottom: calc(100% - 0.05cqw); width: 59cqw; translate: -50% 0; overflow: visible; }
+  /* The lift is a fraction of the pencil's own height and it tips about its own middle. */
+  .pencil-body { transform-box: fill-box; transform-origin: center; }
   /* Volume buttons on the top edge and the top button on the left edge: slivers of the same metal, just proud of the frame. */
   .ipad-body::before, .ipad-body::after { content: ""; position: absolute; }
   .ipad-body::before {

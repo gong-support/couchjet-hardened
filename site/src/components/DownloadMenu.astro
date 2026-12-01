@@ -9,7 +9,7 @@ const { class: cls = "", align = "right" } = Astro.props;
     <svg class="dl-chev" viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" /></svg>
   </summary>
   <ul
-    class:list={["absolute z-20 w-52 glass-panel overflow-hidden rounded-2xl p-1.5 text-left", align === "right" ? "top-full right-0 mt-2" : "top-full left-1/2 mt-2 -translate-x-1/2"]}
+    class:list={["absolute z-20 w-52 glass-panel overflow-hidden rounded-2xl p-1.5 text-left", align === "right" ? "top-full right-0 mt-2 origin-top-right" : "top-full left-1/2 mt-2 -translate-x-1/2 origin-top"]}
   >
     {
       downloads.map((d) => (
@@ -99,7 +99,7 @@ const { class: cls = "", align = "right" } = Astro.props;
 </style>
 
 <script>
-  import { go, hover, press, spring, turnOnToggle } from "../lib/motion";
+  import { ease, go, hover, pressable, turnOnToggle } from "../lib/motion";
 
   // Hover brightens, press sinks a pixel, the chevron turns as the menu opens.
   document.querySelectorAll<HTMLDetailsElement>("details.dl").forEach((d) => {
@@ -109,11 +109,12 @@ const { class: cls = "", align = "right" } = Astro.props;
       go(btn, { filter: "brightness(1.03)" }, { duration: 0.2 });
       return () => go(btn, { filter: "brightness(1)" }, { duration: 0.3 });
     });
-    press(btn, () => {
-      go(btn, { y: 1, scale: 0.985 }, spring(0.2, 0));
-      return () => go(btn, { y: 0, scale: 1 }, spring(0.35, 0.25));
-    });
+    pressable(btn, "translateY(1px) scale(0.985)", "translateY(0px) scale(1)");
     turnOnToggle(d, d.querySelector(".dl-chev"));
+    const panel = d.querySelector<HTMLElement>("ul")!;
+    d.addEventListener("toggle", () => {
+      if (d.open) go(panel, { opacity: [0, 1], transform: ["scale(0.97)", "scale(1)"] }, { duration: 0.18, ease: ease.ui });
+    });
   });
 
   // Close on outside click or Escape.

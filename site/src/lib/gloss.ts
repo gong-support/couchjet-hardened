@@ -1,4 +1,4 @@
-import { go } from "./motion";
+import { ease, go } from "./motion";
 import { fragment, vertex } from "./gloss.frag";
 
 /**
@@ -7,6 +7,8 @@ import { fragment, vertex } from "./gloss.frag";
  * draws one still frame.
  */
 export function startGloss(canvas: HTMLCanvasElement, host: HTMLElement): boolean {
+  if (canvas.dataset.started) return false;
+  canvas.dataset.started = "true";
   const gl = canvas.getContext("webgl2", { antialias: false, alpha: false, powerPreference: "low-power" });
   if (!gl) return false;
 
@@ -71,12 +73,14 @@ export function startGloss(canvas: HTMLCanvasElement, host: HTMLElement): boolea
     return [(e.clientX - rect.left) * scale, (e.clientY - rect.top) * scale] as const;
   };
   host.addEventListener("pointermove", (e) => {
+    if (e.pointerType !== "mouse") return;
     [pointer.tx, pointer.ty] = local(e);
     if (!pointer.target) [pointer.x, pointer.y] = [pointer.tx, pointer.ty];
     pointer.target = 1;
   });
   host.addEventListener("pointerleave", () => (pointer.target = 0));
   host.addEventListener("pointerdown", (e) => {
+    if (e.pointerType !== "mouse") return;
     [pressX, pressY] = local(e);
     pressAt = performance.now() / 1000;
   });
@@ -124,7 +128,7 @@ export function startGloss(canvas: HTMLCanvasElement, host: HTMLElement): boolea
 
   resize();
   draw(performance.now());
-  go(canvas, { opacity: 1 }, { duration: 0.9, ease: "easeOut" });
+  go(canvas, { opacity: 1 }, { duration: 0.9, ease: ease.out });
   new ResizeObserver(() => {
     resize();
     draw(performance.now());

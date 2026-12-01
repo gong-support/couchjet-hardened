@@ -1,9 +1,10 @@
 import Foundation
 
-/// An anonymous count of installs and active days, per platform. It sends the event, the platform
-/// and the app version, and nothing else: no user or device ID, no console or PSN data, no cookies.
-/// A build with no `CouchjetCountURL` (the default) makes no network request, and neither does one
-/// where the person turned off "Count this install" in Settings. See tools/count.
+/// An anonymous count of installs and active days, per platform, sent to PostHog. It sends the event,
+/// the platform and the app version, and nothing else: no user or device ID (each event gets a fresh
+/// random ID), no console or PSN data, no cookies, no location lookup. A build with no
+/// `CouchjetPostHogKey` makes no network request, and neither does one where the person turned off
+/// "Count this install" in Settings.
 enum InstallCount {
     enum Event: String, Sendable { case install, active }
 
@@ -35,23 +36,32 @@ enum InstallCount {
         return f.string(from: date)
     }
 
-    /// The configured endpoint: https only; empty or anything else means counting is off.
-    static func endpoint(_ raw: String?) -> URL? {
-        let text = (raw ?? "").trimmingCharacters(in: .whitespaces)
-        guard text.hasPrefix("https://"), let url = URL(string: text), url.host != nil else { return nil }
-        return url
+    /// PostHog's capture endpoint (US cloud).
+    static let endpoint = URL(string: "https://us.i.posthog.com/i/v0/e/")!
+
+    /// The configured PostHog project key; empty or malformed means counting is off.
+    static func projectKey(_ raw: String?) -> String? {
+        let key = (raw ?? "").trimmingCharacters(in: .whitespaces)
+        guard key.hasPrefix("phc_"), key.count > 4, key.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_") })
+        else { return nil }
+        return key
     }
 
-    /// The exact request body. Nothing else is ever added to it.
-    static func body(_ event: Event, platform: String, version: String) -> Data {
-        let json: [(String, String)] = [("event", event.rawValue), ("platform", platform), ("version", version)]
-        let fields = json.map { "\"\($0.0)\":\(quoted($0.1))" }.joined(separator: ",")
-        return Data("{\(fields)}".utf8)
-    }
-
-    private static func quoted(_ s: String) -> String {
-        let data = (try? JSONEncoder().encode(s)) ?? Data("\"\"".utf8)
-        return String(decoding: data, as: UTF8.self)
+    /// The exact request body. `distinct_id` is new on every event, so events cannot be tied together;
+    /// PostHog keeps no person profile and does no location lookup for them.
+    static func body(_ event: Event, key: String, platform: String, version: String, id: UUID = UUID()) -> Data {
+        let json: [String: Any] = [
+            "api_key": key,
+            "event": "app_\(event.rawValue)",
+            "distinct_id": id.uuidString,
+            "properties": [
+                "platform": platform,
+                "version": version,
+                "$process_person_profile": false,
+                "$geoip_disable": true,
+            ],
+        ]
+        return (try? JSONSerialization.data(withJSONObject: json, options: [.sortedKeys])) ?? Data()
     }
 
     #if os(macOS)
@@ -69,7 +79,7 @@ enum InstallCount {
         bundle: Bundle = .main, defaults: UserDefaults = .standard, now: Date = Date(),
         send: @escaping @Sendable (URLRequest) async -> Bool = InstallCount.post
     ) {
-        guard let url = endpoint(bundle.object(forInfoDictionaryKey: "CouchjetCountURL") as? String),
+        guard let key = projectKey(bundle.object(forInfoDictionaryKey: "CouchjetPostHogKey") as? String),
               let version = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
         else { return }
         let today = day(now)
@@ -82,10 +92,10 @@ enum InstallCount {
         nonisolated(unsafe) let defaults = defaults
         Task.detached(priority: .background) {
             for event in owed {
-                var request = URLRequest(url: url, timeoutInterval: 10)
+                var request = URLRequest(url: endpoint, timeoutInterval: 10)
                 request.httpMethod = "POST"
                 request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-                request.httpBody = body(event, platform: platform, version: version)
+                request.httpBody = body(event, key: key, platform: platform, version: version)
                 request.httpShouldHandleCookies = false
                 guard await send(request) else { continue }
                 switch event {

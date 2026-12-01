@@ -11,9 +11,9 @@ import Gloss from "./Gloss.astro";
     <i class="connect-light"></i>
   </div>
   <div class="connect-copy">
-    <p class="connect-name">PS5PRO-VR</p>
+    <p class="connect-name">Living Room PS5</p>
     <div class="connect-wait">
-      <p class="connect-step" data-step>Waking up…</p>
+      <p class="connect-step" data-step>Connecting…</p>
       <svg class="connect-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
         <circle cx="12" cy="12" r="9" opacity="0.22"></circle>
         <path d="M12 3a9 9 0 0 1 9 9"></path>
@@ -48,6 +48,7 @@ import Gloss from "./Gloss.astro";
 
 <script>
   import { animate, ease, inView, reduced } from "../lib/motion";
+  import { startGloss } from "../lib/gloss";
 
   const layer = document.querySelector<HTMLElement>("[data-connect]");
   const screen = layer?.parentElement;
@@ -58,9 +59,13 @@ import Gloss from "./Gloss.astro";
     const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
     layer.hidden = false;
+    // The backdrop's WebGL context is only started here, when the overlay is going to play.
+    const canvas = layer.querySelector<HTMLCanvasElement>("canvas[data-gloss]");
+    if (canvas?.parentElement) startGloss(canvas, canvas.parentElement);
     layer.dataset.armed = "";
-    if (hud) hud.style.opacity = "0";
-    const spin = animate(q(".connect-spin"), { rotate: 360 }, { duration: 0.9, ease: "linear", repeat: Infinity });
+    const showHud = (on: boolean) => { if (hud) { hud.style.opacity = on ? "" : "0"; hud.inert = !on; } };
+    showHud(false);
+    const spin = animate(q(".connect-spin"), { transform: ["rotate(0deg)", "rotate(360deg)"] }, { duration: 0.9, ease: "linear", repeat: Infinity });
 
     let over = false;
     const arrived = () => hud?.dispatchEvent(new CustomEvent("stream:arrived"));
@@ -71,32 +76,31 @@ import Gloss from "./Gloss.astro";
       spin.stop();
       layer.hidden = true;
       delete layer.dataset.armed;
-      if (hud) hud.style.opacity = "";
+      showHud(true);
       arrived();
     };
 
-    inView(screen, () => {
-      setTimeout(finish, 7000);
+    // Plays once, the first time any of the picture shows. The safety net starts then too, even if half of it never fits the window.
+    const stop = inView(screen, () => {
+      stop();
+      setTimeout(finish, 9000);
       void (async () => {
-        const step = q<HTMLElement>("[data-step]");
-        await wait(1200);
-        await animate(step, { opacity: 0 }, { duration: 0.2 });
-        step.textContent = "Connecting…";
-        animate(step, { opacity: 1 }, { duration: 0.3 });
-        await wait(1300);
+        await wait(900);
 
         // Beat one: the waiting line falls away, the name swells, light crosses the screen.
-        animate(q(".connect-wait"), { opacity: 0, y: 10 }, { duration: 0.8, ease: "easeOut" });
-        animate(q(".connect-name"), { scale: 1.12 }, { duration: 0.8, ease: "easeOut" });
-        animate(q(".connect-light"), { x: ["-150%", "420%"], opacity: [0, 1, 1, 0] }, { duration: 1.8, ease: ease.inOut, times: [0, 0.1, 0.9, 1] });
+        animate(q(".connect-wait"), { opacity: 0, transform: ["translateY(0px)", "translateY(10px)"] }, { duration: 0.8, ease: ease.out });
+        animate(q(".connect-name"), { transform: ["scale(1)", "scale(1.12)"] }, { duration: 0.8, ease: ease.out });
+        const light = q(".connect-light");
+        animate(light, { transform: ["translateX(-150%)", "translateX(420%)"] }, { duration: 1.8, ease: ease.inOut });
+        animate(light, { opacity: [0, 1, 1, 0] }, { duration: 1.8, times: [0, 0.1, 0.9, 1] });
         await wait(800);
 
         // Beat two: the screen opens from the centre onto the game, and the overlay settles in as it clears.
         animate(q(".connect-bg"), { "--r": [-12, 115] }, { duration: 1.5, ease: ease.inOut });
-        animate(q(".connect-gloss"), { scale: 1.35 }, { duration: 1.5, ease: ease.inOut });
+        animate(q(".connect-gloss"), { transform: ["scale(1)", "scale(1.35)"] }, { duration: 1.5, ease: ease.inOut });
         animate(q(".connect-name"), { opacity: 0, filter: "blur(12px)" }, { duration: 1.1, ease: ease.inOut });
         await wait(900);
-        if (hud) hud.style.opacity = "";
+        showHud(true);
         arrived();
         await wait(650);
         finish();

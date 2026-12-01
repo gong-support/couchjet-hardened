@@ -194,7 +194,8 @@ private fun ConsolePage(library: Library, console: Console, onAdd: () -> Unit, o
                 AnimatedContent(
                     targetState = console.id,
                     transitionSpec = {
-                        (fadeIn(tween(420)) + slideInVertically(tween(420)) { it / 10 }) togetherWith fadeOut(tween(200))
+                        (fadeIn(tween(260, delayMillis = 60, easing = Strong)) + slideInVertically(tween(260, easing = Strong)) { it / 24 }) togetherWith
+                            fadeOut(tween(120, easing = Strong))
                     },
                     modifier = Modifier.align(Alignment.BottomStart),
                     label = "hero",

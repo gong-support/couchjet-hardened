@@ -521,7 +521,7 @@ final class Library {
         guard !isSheetOpen, !consoles.isEmpty else { return }
         let i = selection.flatMap { id in consoles.firstIndex { $0.id == id } } ?? 0
         let next = consoles[max(0, min(consoles.count - 1, i + step))].id
-        if next != selection { withAnimation(.smooth) { selection = next } }
+        if next != selection { selection = next }
     }
 
     /// Not while a session is open for it: its stream window still needs the entry.
@@ -540,7 +540,7 @@ final class Library {
 
     func update(_ id: Console.ID, _ change: (inout Console) -> Void) {
         guard let i = consoles.firstIndex(where: { $0.id == id }) else { return }
-        withAnimation(.smooth(duration: 0.8)) { change(&consoles[i]) }
+        withAnimation(.smooth) { change(&consoles[i]) }
     }
 }
 

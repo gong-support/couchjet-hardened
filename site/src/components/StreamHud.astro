@@ -31,7 +31,7 @@ const rows = [
     <section class="glass panel" aria-label="Live stream stats, demo">
       <i class="sheen" aria-hidden="true"></i>
       <header class="p-head">
-        <h3>PS5PRO-VR</h3>
+        <h3>Living Room PS5</h3>
         <p>Great: Wi-Fi, <span data-roll="ping" role="img" aria-label="5">5</span> ms</p>
       </header>
       <div class="p-big">
@@ -98,12 +98,12 @@ const rows = [
       <Play class="ic i-play" size="1.05em" fill="currentColor" stroke-width={0} aria-hidden="true" />
       <span data-label>Pause</span>
     </button>
-    <button type="button" class="glass btn b-sound" data-act="toggle" aria-pressed="true" data-on="true" data-on-label="Sound On" data-off-label="Sound Off">
+    <button type="button" class="glass btn b-sound" data-act="toggle" data-on="true" data-on-label="Sound On" data-off-label="Sound Off">
       <Volume2 class="ic i-on" size="1.15em" stroke-width={1.9} aria-hidden="true" />
       <VolumeX class="ic i-off" size="1.15em" stroke-width={1.9} aria-hidden="true" />
       <span data-label>Sound On</span>
     </button>
-    <button type="button" class="glass btn b-kbd" data-act="toggle" aria-pressed="false" data-on="false" data-on-label="Keyboard On" data-off-label="Keyboard Off">
+    <button type="button" class="glass btn b-kbd" data-act="toggle" data-on="false" data-on-label="Keyboard On" data-off-label="Keyboard Off">
       <Keyboard class="ic" size="1.15em" stroke-width={1.7} aria-hidden="true" />
       <span data-label>Keyboard Off</span>
     </button>
@@ -111,7 +111,7 @@ const rows = [
       <PictureInPicture2 class="ic" size="1.15em" stroke-width={1.7} aria-hidden="true" />
       <span>Picture</span>
     </button>
-    <button type="button" class="glass btn b-stop" data-act="stop" aria-label="Restart the demo stats">
+    <button type="button" class="glass btn b-stop" data-act="stop" aria-label="Stop and restart the demo stats">
       <Square class="ic" size="0.95em" fill="currentColor" stroke-width={0} aria-hidden="true" />
       <span>Stop</span>
     </button>
@@ -175,10 +175,10 @@ const rows = [
   .card { margin-top: 0.9em; border-radius: 1.2em; background: rgb(255 255 255 / 0.05); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.07); padding: 1.15em 1.167em; }
   .p-big + .card { margin-top: 1.1em; }
   /* One continuous bar: the segments butt together, the track rounds the left end and the last segment rounds its own right end. */
-  .track { display: flex; height: 0.5em; margin-top: 0.8em; border-radius: 1em; background: rgb(255 255 255 / 0.26); overflow: hidden; }
-  .seg { display: block; height: 100%; }
-  .seg.a { width: 6.9%; background: #fff; }
-  .seg.b { width: 2.3%; background: rgb(255 255 255 / 0.62); border-radius: 0 1em 1em 0; }
+  .track { position: relative; height: 0.5em; margin-top: 0.8em; border-radius: 1em; background: rgb(255 255 255 / 0.26); overflow: hidden; }
+  .seg { position: absolute; inset: 0; display: block; }
+  .seg.a { background: #fff; clip-path: inset(0 93.1% 0 0); }
+  .seg.b { background: rgb(255 255 255 / 0.62); clip-path: inset(0 90.8% 0 6.9% round 0 1em 1em 0); }
   .legend { display: grid; grid-template-columns: repeat(3, 8.667em); margin-top: 0.75em; line-height: 1.35; }
   .dot { display: inline-block; width: 0.5em; height: 0.5em; margin-right: 0.45em; border-radius: 50%; vertical-align: 0.05em; }
   .d1 { background: #fff; } .d2 { background: rgb(255 255 255 / 0.62); } .d3 { background: rgb(255 255 255 / 0.4); }
@@ -235,7 +235,7 @@ const rows = [
 </style>
 
 <script>
-  import { animate, ease, go, hover, inView, press, reduced, set, spring, stagger } from "../lib/motion";
+  import { animate, ease, go, hover, inView, pressable, reduced, set, stagger } from "../lib/motion";
 
   const root = document.querySelector<HTMLElement>("[data-hud]");
   if (root) init(root);
@@ -266,8 +266,8 @@ const rows = [
       el.setAttribute("aria-label", el.textContent!.trim());
     });
     const shown = new Map<string, string>();
-    const at = (n: number) => ({ y: `${-n * 10}%` });
-    function put(key: string, text: string, delay = 0) {
+    const at = (n: number) => ({ transform: `translateY(${-n * 10}%)` });
+    function put(key: string, text: string, delay = 0, duration = 0.85) {
       const el = rolls.get(key);
       if (!el || shown.get(key) === text) return;
       const prev = shown.get(key);
@@ -295,7 +295,7 @@ const rows = [
         }
       } else {
         [...text].forEach((c, i) => {
-          if (/\d/.test(c) && c !== prev![i]) go(el.children[i].firstElementChild as HTMLElement, at(Number(c)), { duration: 0.85, delay, ease: ease.roll });
+          if (/\d/.test(c) && c !== prev![i]) go(el.children[i].firstElementChild as HTMLElement, at(Number(c)), { duration, delay, ease: ease.roll });
         });
       }
       shown.set(key, text);
@@ -309,21 +309,18 @@ const rows = [
     const segA = q(".seg.a");
     const segB = q(".seg.b");
 
-    // The frame-time bar: widths are percentages, tweened as plain numbers.
-    const bar = { a: 6.9, b: 2.3 };
-    const barCtl: { a?: { stop: () => void }; b?: { stop: () => void } } = {};
-    function tween(which: "a" | "b", el: HTMLElement, to: number, instant = false) {
-      barCtl[which]?.stop();
-      if (instant || !motion) { bar[which] = to; el.style.width = `${to}%`; return; }
-      barCtl[which] = animate(bar[which], to, { duration: 0.9, ease: ease.soft, onUpdate: (v: number) => { bar[which] = v; el.style.width = `${v.toFixed(2)}%`; } });
-    }
+    // The frame-time bar: two full-width segments, each revealed by a clip-path that Motion tweens (no layout work per frame).
+    const clip = (a: number, b: number) => [`inset(0 ${100 - a}% 0 0)`, `inset(0 ${100 - a - b}% 0 ${a}% round 0 1em 1em 0)`];
     function setBar(b: Base, instant = false) {
       const total = b.recv + b.prep + b.disp;
-      tween("a", segA, (b.recv / total) * 100, instant);
-      tween("b", segB, (b.prep / total) * 100, instant);
+      const [ca, cb] = clip((b.recv / total) * 100, (b.prep / total) * 100);
+      if (instant || !motion) { set(segA, { clipPath: ca }); set(segB, { clipPath: cb }); return; }
+      const opts = { duration: 0.9, ease: ease.soft };
+      go(segA, { clipPath: ca }, opts);
+      go(segB, { clipPath: cb }, opts);
     }
-    function render(b: Base, instantBar = false) {
-      for (const [k, v] of Object.entries(fmt(b))) put(k, v);
+    function render(b: Base, instantBar = false, roll = 0.85) {
+      for (const [k, v] of Object.entries(fmt(b))) put(k, v, 0, roll);
       if (pic.textContent !== b.pic) {
         pic.textContent = b.pic;
         go(pic, { opacity: [0.2, 1], filter: ["blur(3px)", "blur(0px)"] }, { duration: 0.42, ease: ease.soft });
@@ -345,7 +342,7 @@ const rows = [
         smooth: base.smooth + Math.round(jit(1.4)),
         ping: base.ping + (Math.random() < 0.15 ? (Math.random() < 0.5 ? -1 : 1) : 0),
       };
-      render(b, true); // the bar moves by a fraction of a pixel per tick: not worth a tween
+      render(b, true, 0.3); // the bar moves by a fraction of a pixel per tick: not worth a tween
     }
 
     // ---- Entrance: the numbers roll up from zero the first time the picture is in view. ----
@@ -353,8 +350,9 @@ const rows = [
       const z = fmt(base);
       for (const k of Object.keys(z)) shown.delete(k);
       for (const [k, v] of Object.entries(z)) put(k, v.replace(/\d/g, "0"));
-      tween("a", segA, 0, true);
-      tween("b", segB, 0, true);
+      const [za, zb] = clip(0, 0);
+      set(segA, { clipPath: za });
+      set(segB, { clipPath: zb });
     }
     function replay() {
       if (!motion) return render(base);
@@ -373,7 +371,7 @@ const rows = [
     const enter = (settle: boolean) => {
       if (live) return;
       live = true;
-      if (settle && motion) animate(all(".glass"), { opacity: [0, 1], scale: [0.94, 1], y: [14, 0] }, { delay: stagger(0.07), duration: 0.7, ease: ease.out });
+      if (settle && motion) animate(all(".glass"), { opacity: [0, 1], transform: ["translateY(8px) scale(0.97)", "translateY(0px) scale(1)"] }, { delay: stagger(0.07), duration: 0.7, ease: ease.out });
       replay();
     };
     hud.addEventListener("stream:arrived", () => enter(true));
@@ -425,7 +423,7 @@ const rows = [
     const place = (p: HTMLElement, row: HTMLElement, instant = false) => {
       const y = row.offsetTop;
       if (instant) return set(p, { y });
-      return go(p, { y }, p === sel ? { type: "spring", stiffness: 230, damping: 17 } : { type: "spring", stiffness: 420, damping: 36 });
+      return go(p, { y }, p === sel ? { type: "spring", visualDuration: 0.3, bounce: 0.1 } : { type: "spring", stiffness: 420, damping: 36 });
     };
     const settle = () => place(sel, current(), true);
     settle();
@@ -434,7 +432,7 @@ const rows = [
     // Ticks draw themselves when a row becomes checked and un-draw when it is not.
     const tickOf = (i: HTMLInputElement) => i.parentElement!.querySelector<SVGElement>(".tick")!;
     const drawTick = (i: HTMLInputElement, instant = false) =>
-      instant ? set(tickOf(i), { strokeDashoffset: i.checked ? 0 : 22 }) : go(tickOf(i), { strokeDashoffset: i.checked ? 0 : 22 }, { duration: 0.38, ease: ease.soft });
+      instant ? set(tickOf(i), { strokeDashoffset: i.checked ? 0 : 22 }) : go(tickOf(i), { strokeDashoffset: i.checked ? 0 : 22 }, { duration: 0.24, ease: ease.soft });
     inputs.forEach((i) => drawTick(i, true));
 
     radios.forEach((r) => r.addEventListener("change", () => {
@@ -459,22 +457,21 @@ const rows = [
       const l = btn.querySelector<HTMLElement>("[data-label]");
       if (!l) return;
       l.textContent = text;
-      go(l, { y: ["35%", "0%"], filter: ["blur(2px)", "blur(0px)"] }, { duration: 0.4, ease: ease.soft });
+      go(l, { transform: ["translateY(35%)", "translateY(0%)"], filter: ["blur(2px)", "blur(0px)"] }, { duration: 0.2, ease: ease.ui });
     };
     for (const btn of all<HTMLElement>("button.btn")) {
       const rest = getComputedStyle(btn).backgroundColor;
       const lit = btn.classList.contains("primary") ? "rgb(255, 255, 255)" : "rgba(104, 98, 92, 0.62)";
       hover(btn, () => {
         go(btn, { backgroundColor: lit }, { duration: 0.25 });
-        return () => go(btn, { backgroundColor: rest }, { duration: 0.35 });
+        return () => go(btn, { backgroundColor: rest }, { duration: 0.25, ease: ease.hover });
       });
-      press(btn, () => {
-        go(btn, { scale: 0.965 }, spring(0.18, 0));
-        return () => go(btn, { scale: 1 }, spring(0.4, 0.3));
-      });
+      pressable(btn);
     }
     const panel = q(".panel");
     const menu = q(".menu");
+    // A known start, so the first close never scales from zero.
+    set(menu, { transform: "translateY(0px) scale(1)" });
     hud.addEventListener("click", (e) => {
       const btn = (e.target as HTMLElement).closest<HTMLElement>("[data-act]");
       if (!btn) return;
@@ -489,7 +486,6 @@ const rows = [
         case "toggle": {
           const on = btn.dataset.on !== "true";
           btn.dataset.on = String(on);
-          btn.setAttribute("aria-pressed", String(on));
           swap(btn, (on ? btn.dataset.onLabel : btn.dataset.offLabel)!);
           break;
         }
@@ -497,8 +493,8 @@ const rows = [
           const open = btn.getAttribute("aria-expanded") !== "true";
           btn.setAttribute("aria-expanded", String(open));
           menu.inert = !open;
-          if (open) go(menu, { opacity: 1, scale: 1, y: 0, filter: "blur(0px)" }, spring(0.5, 0.12));
-          else go(menu, { opacity: 0, scale: 0.9, y: 10, filter: "blur(6px)" }, { duration: 0.28, ease: ease.out });
+          if (open) go(menu, { opacity: 1, transform: "translateY(0px) scale(1)", filter: "blur(0px)" }, { duration: 0.24, ease: ease.ui });
+          else go(menu, { opacity: 0, transform: "translateY(6px) scale(0.96)", filter: "blur(4px)" }, { duration: 0.18, ease: ease.ui });
           break;
         }
         case "stop":

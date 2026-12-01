@@ -48,7 +48,7 @@ Open an issue on [GitHub](https://github.com/thevrus/couchjet/issues) with:
 - What you did, what you expected, and what happened. A frame rate or delay figure from the stats panel helps.
 - Your controller, if it is part of the problem.
 
-Do not paste anything from the `~/.config/rp` folder. It holds the pairing key for your console, and anyone who has it can connect to your PS5.
+Do not paste pairing keys or anything from the app's data folder (`~/.config/rp` on a Mac). It holds the pairing key for your console, and anyone who has it can connect to your PS5.
 
 ## Before you start
 

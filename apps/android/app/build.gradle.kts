@@ -22,9 +22,10 @@ android {
         // owner/name of the GitHub repo whose releases update the app (Updates.kt). Empty, as in a
         // build of your own, turns update checks off.
         buildConfigField("String", "UPDATE_REPO", "\"${findProperty("couchjet.updateRepo") ?: ""}\"")
-        // The anonymous install count's endpoint (tools/count). Empty: the app never sends it.
-        val countUrl = providers.gradleProperty("couchjet.countUrl").orElse("").get().replace("\\", "\\\\").replace("\"", "\\\"")
-        buildConfigField("String", "COUNT_URL", "\"$countUrl\"")
+        // The anonymous install count's PostHog project key (Count.kt), the same public key the website
+        // uses. Pass -Pcouchjet.posthogKey= (empty) and the app never sends it.
+        val posthogKey = providers.gradleProperty("couchjet.posthogKey").orElse("phc_q3kVP55EgjUn6iGtC2nXcvHVZkPQSMyj5WZ5LdUeFiWY").get().filter { it.isLetterOrDigit() || it == '_' }
+        buildConfigField("String", "POSTHOG_KEY", "\"$posthogKey\"")
     }
 
     // Release signing from the environment (the release workflow's secrets). Every update must be

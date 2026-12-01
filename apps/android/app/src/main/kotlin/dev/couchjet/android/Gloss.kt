@@ -10,6 +10,7 @@ import android.os.Build
 import android.view.Surface
 import androidx.annotation.RequiresApi
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -22,6 +23,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -107,7 +109,7 @@ fun Backdrop(
             },
     ) {
         // A shader's colours don't interpolate, so a new console or state fades in over the old one.
-        Crossfade(targetState = mood to key, animationSpec = tween(1200), label = "backdrop") { (m, k) ->
+        Crossfade(targetState = mood to key, animationSpec = tween(600, easing = LinearEasing), label = "backdrop") { (m, k) ->
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 GlossLayer(m, seedFor(k), if (quiet) m.lit * 0.5f else m.lit, touch)
             } else {
@@ -204,6 +206,8 @@ private fun GlossLayer(mood: Mood, seed: FloatArray, lit: Float, touch: Touch) {
                             }
                         }
                     }
+                    // Sleep between frames rather than wake on every refresh only to skip it.
+                    delay(20)
                 }
             } finally {
                 sensors?.unregisterListener(listener)

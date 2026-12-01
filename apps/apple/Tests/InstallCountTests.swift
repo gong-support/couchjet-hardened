@@ -33,18 +33,26 @@ struct InstallCountTests {
         #expect(InstallCount.day(Date(timeIntervalSince1970: 86_400)) == "1970-01-02")
     }
 
-    @Test func onlyHTTPSEndpointsCount() {
-        #expect(InstallCount.endpoint(nil) == nil)
-        #expect(InstallCount.endpoint("") == nil)
-        #expect(InstallCount.endpoint("  ") == nil)
-        #expect(InstallCount.endpoint("http://count.example/v1") == nil)
-        #expect(InstallCount.endpoint("https://count.example/v1")?.absoluteString == "https://count.example/v1")
+    @Test func onlyPostHogProjectKeysCount() {
+        #expect(InstallCount.projectKey(nil) == nil)
+        #expect(InstallCount.projectKey("") == nil)
+        #expect(InstallCount.projectKey("  ") == nil)
+        #expect(InstallCount.projectKey("phc_") == nil)
+        #expect(InstallCount.projectKey("sk_abc") == nil)
+        #expect(InstallCount.projectKey("phc_a\"b") == nil)
+        #expect(InstallCount.projectKey(" phc_Ab12 ") == "phc_Ab12")
     }
 
-    @Test func bodyHasExactlyThreeFields() throws {
-        let data = InstallCount.body(.active, platform: "macos", version: "0.1.0")
-        #expect(String(decoding: data, as: UTF8.self) == #"{"event":"active","platform":"macos","version":"0.1.0"}"#)
-        let object = try #require(JSONSerialization.jsonObject(with: data) as? [String: String])
-        #expect(Set(object.keys) == ["event", "platform", "version"])
+    @Test func bodyCarriesOnlyEventPlatformAndVersion() throws {
+        let id = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
+        let data = InstallCount.body(.active, key: "phc_k", platform: "macos", version: "0.1.0", id: id)
+        #expect(String(decoding: data, as: UTF8.self) ==
+            #"{"api_key":"phc_k","distinct_id":"00000000-0000-0000-0000-000000000001","event":"app_active","properties":{"$geoip_disable":true,"$process_person_profile":false,"platform":"macos","version":"0.1.0"}}"#)
+    }
+
+    @Test func everyEventGetsAFreshID() {
+        let a = InstallCount.body(.active, key: "phc_k", platform: "macos", version: "0.1.0")
+        let b = InstallCount.body(.active, key: "phc_k", platform: "macos", version: "0.1.0")
+        #expect(a != b)
     }
 }

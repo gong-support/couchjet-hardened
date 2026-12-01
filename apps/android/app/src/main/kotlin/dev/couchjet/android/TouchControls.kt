@@ -28,6 +28,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -145,7 +146,9 @@ fun TouchControls(pad: PadState, visible: Boolean, onVisibleChange: (Boolean) ->
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { pad.reset() }
     DisposableEffect(pad) { onDispose { pad.reset() } }
 
-    val shown = animateFloatAsState(if (visible) 1f else 0f, if (still) snap() else tween(150), label = "shown")
+    val shown = animateFloatAsState(if (visible) 1f else 0f, if (still) snap() else tween(150, easing = Strong), label = "shown")
+    // Composition only needs to know when the layer comes and goes, not every frame of the fade.
+    val shownUp by remember { derivedStateOf { shown.value > 0.01f } }
     // Left is left: a controller does not mirror for right-to-left languages.
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Box(Modifier.fillMaxSize()) {
@@ -153,7 +156,7 @@ fun TouchControls(pad: PadState, visible: Boolean, onVisibleChange: (Boolean) ->
                 // One tap brings the controls back. It presses nothing.
                 Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { onVisibleChange(true) } })
             }
-            if (visible || shown.value > 0.01f) {
+            if (visible || shownUp) {
                 Pad(
                     pad, live = visible && focused, still = still, shown = shown, glyphs = glyphs,
                     onGlyphs = {
@@ -299,7 +302,8 @@ private fun Pad(
             feel.motion(spring(dampingRatio = 1f, stiffness = 600f)),
             label = "tray",
         )
-        if (trayOpen || tray.value > 0.01f) {
+        val trayUp by remember { derivedStateOf { tray.value > 0.01f } }
+        if (trayOpen || trayUp) {
             val step = with(density) { (52.dp * k).toPx() }
             val trayFeel = remember(feel, trayOpen) { Feel(pad, view, live && trayOpen, still, k, feel.u) }
             fun Modifier.trayItem(slot: Int) = this

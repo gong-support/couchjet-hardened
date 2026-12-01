@@ -8,16 +8,17 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 /**
- * An anonymous count of installs and active days, per platform. It sends the event, the platform
- * and the app version, and nothing else: no user or device ID, no console or PSN data. With no
- * `couchjet.countUrl` Gradle property (the default) or with "Count this install" off in Settings,
- * the app makes no request at all. See tools/count.
+ * An anonymous count of installs and active days, per platform, sent to PostHog. It sends the
+ * event, the platform and the app version, and nothing else: no user or device ID (each event gets
+ * a fresh random ID), no console or PSN data, no location lookup. With an empty
+ * `couchjet.posthogKey` or with "Count this install" off in Settings, the app makes no request at all.
  */
 object InstallCount {
     /** What is remembered between launches. */
@@ -36,13 +37,24 @@ object InstallCount {
     fun day(millis: Long): String =
         SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date(millis))
 
-    /** The URL to post to: https only; anything else means counting is off. */
-    fun endpoint(raw: String): String? = raw.trim().takeIf { it.startsWith("https://") && it.length > "https://".length }
+    /** PostHog's capture endpoint (US cloud). */
+    const val ENDPOINT = "https://us.i.posthog.com/i/v0/e/"
 
-    /** The exact request body. The version is the one the worker accepts, or the count is skipped. */
-    fun body(event: String, platform: String, version: String): String? =
-        if (VERSION.matches(version)) """{"event":"$event","platform":"$platform","version":"$version"}""" else null
+    /** The configured PostHog project key; empty or malformed means counting is off. */
+    fun projectKey(raw: String): String? = raw.trim().takeIf { KEY.matches(it) }
 
+    /**
+     * The exact request body, or null for a version that is not plain text. `distinct_id` is new on
+     * every event, so events cannot be tied together; PostHog keeps no person profile and does no
+     * location lookup for them.
+     */
+    fun body(event: String, key: String, platform: String, version: String, id: UUID = UUID.randomUUID()): String? {
+        if (!VERSION.matches(version)) return null
+        return """{"api_key":"$key","event":"app_$event","distinct_id":"$id","properties":""" +
+            """{"platform":"$platform","version":"$version","${'$'}process_person_profile":false,"${'$'}geoip_disable":true}}"""
+    }
+
+    private val KEY = Regex("^phc_[0-9A-Za-z_]+$")
     private val VERSION = Regex("^[0-9A-Za-z.+-]{1,32}$")
     private const val INSTALL_SENT = "count.installSent"
     private const val LAST_ACTIVE = "count.lastActiveDay"
@@ -70,13 +82,13 @@ object InstallCount {
      */
     fun run(
         prefs: SharedPreferences,
-        url: String,
+        key: String,
         platform: String,
         version: String,
         now: Long,
         post: (String, String) -> Boolean = ::httpPost,
     ) {
-        val endpoint = endpoint(url) ?: return
+        val projectKey = projectKey(key) ?: return
         val today = day(now)
         val state = State(
             enabled = prefs.getBoolean(AppSettings.COUNT_INSTALL, true),
@@ -84,8 +96,8 @@ object InstallCount {
             lastActiveDay = prefs.getString(LAST_ACTIVE, null),
         )
         for (event in events(state, today)) {
-            val body = body(event, platform, version) ?: return
-            if (!post(endpoint, body)) continue
+            val body = body(event, projectKey, platform, version) ?: return
+            if (!post(ENDPOINT, body)) continue
             if (event == "install") prefs.edit().putBoolean(INSTALL_SENT, true).apply()
             else prefs.edit().putString(LAST_ACTIVE, today).apply()
         }
@@ -99,7 +111,7 @@ object InstallCount {
             runCatching {
                 run(
                     app.getSharedPreferences(PREFS, Context.MODE_PRIVATE),
-                    BuildConfig.COUNT_URL, platform, BuildConfig.VERSION_NAME, System.currentTimeMillis(),
+                    BuildConfig.POSTHOG_KEY, platform, BuildConfig.VERSION_NAME, System.currentTimeMillis(),
                 )
             }
         }

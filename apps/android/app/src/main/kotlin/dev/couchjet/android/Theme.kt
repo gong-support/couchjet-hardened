@@ -1,6 +1,8 @@
 package dev.couchjet.android
 
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -109,6 +111,9 @@ object Layout {
     private val TvOverscan = (48.dp - gutter).let { side -> WindowInsets(left = side, top = 27.dp, right = side, bottom = 27.dp) }
 }
 
+/** The app's one curve for things arriving and leaving: fast at first, so the change shows at once. */
+val Strong = CubicBezierEasing(0.23f, 1f, 0.32f, 1f)
+
 private val Colors: ColorScheme = darkColorScheme(
     primary = Color.White,
     onPrimary = Color.Black,
@@ -162,7 +167,12 @@ fun CouchjetTheme(opaque: Boolean = true, content: @Composable () -> Unit) {
 @Composable
 private fun Modifier.squish(source: MutableInteractionSource): Modifier {
     val pressed by source.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.95f else 1f, spring(dampingRatio = 0.6f, stiffness = 900f), label = "squish")
+    val scale by animateFloatAsState(
+        if (pressed) 0.96f else 1f,
+        // The press lands at once; the release keeps a little give.
+        if (pressed) spring(dampingRatio = 1f, stiffness = 1500f) else spring(dampingRatio = 0.6f, stiffness = 600f),
+        label = "squish",
+    )
     return graphicsLayer { scaleX = scale; scaleY = scale }
 }
 
@@ -186,7 +196,12 @@ fun Modifier.focusRing(shape: Shape): Modifier {
 @Composable
 private fun Modifier.ring(focused: Boolean, shape: Shape): Modifier {
     val keys = LocalInputModeManager.current.inputMode == InputMode.Keyboard
-    val shown by animateFloatAsState(if (focused && keys) 1f else 0f, spring(stiffness = 1400f), label = "ring")
+    val shown by animateFloatAsState(
+        if (focused && keys) 1f else 0f,
+        // A key moves the ring hundreds of times a day: it appears at once, and only the old one fades.
+        if (focused && keys) snap() else spring(stiffness = 1400f),
+        label = "ring",
+    )
     return drawWithContent {
         drawContent()
         if (shown > 0.01f) {

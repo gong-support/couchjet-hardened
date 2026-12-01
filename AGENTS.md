@@ -24,6 +24,7 @@ Maintained by harness-factory from `.harness/config.json`. Edit the config and r
 - Use `RP_MEDIA_MAX_DRAWABLES=3` for live runs until a 2-drawable run proves 0 drops over 30 s.
 - Several Claude sessions often work here at once, each owning crates (rp-media/rp-net; rp-proto/rp-cli/rp-core/rp-psn/docs; rp-ffi/rp-mic/apps/apple). Check with the owner before editing another session's files.
 - Controller-in-hand checks (rumble, adaptive triggers, mic) and visual picture checks need a person.
+- Before building or changing UI in `site/`, read `site/DESIGN.md`.
 <!-- harness:context:end -->
 
 ## Code structure

@@ -35,7 +35,7 @@ class MainActivity : ComponentActivity() {
         )
         super.onCreate(savedInstanceState)
         window.setBackgroundDrawable(ColorDrawable(Tone.ink.toArgb()))
-        // Anonymous install count: a no-op with no URL configured or with the Settings switch off.
+        // Anonymous install count: a no-op with no PostHog key configured or with the Settings switch off.
         InstallCount.start(this)
         // Debug builds only: `am start -n .../.MainActivity --ez preview true` shows the touch
         // controls without a stream (StreamActivity is not exported).

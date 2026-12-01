@@ -12,8 +12,7 @@ const { lit = 1, class: className = "" } = Astro.props;
 <script>
   import { startGloss } from "../lib/gloss";
   document.querySelectorAll<HTMLCanvasElement>("canvas[data-gloss]").forEach((canvas) => {
-    if (canvas.dataset.started) return;
-    canvas.dataset.started = "true";
+    if (canvas.closest("[data-connect]")) return;
     if (canvas.parentElement) startGloss(canvas, canvas.parentElement);
   });
 </script>

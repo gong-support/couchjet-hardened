@@ -133,7 +133,7 @@ final class Controllers {
                     ?? c.vendorName.flatMap { bluetoothBattery.levels[$0] },
                 charging: c.battery?.batteryState == .charging)
         }
-        if next != pads { withAnimation(.smooth) { pads = next } }
+        if next != pads { pads = next }
         // Once per controller: re-installing would reset the PS button's release guard.
         for c in GCController.controllers() where installed.insert(ObjectIdentifier(c)).inserted {
             installInput(on: c)

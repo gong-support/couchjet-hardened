@@ -14,7 +14,7 @@ struct ConsoleDetail: View {
                         .id(console.id)
                         .transition(.rise(reduceMotion: reduceMotion))
                 }
-                .animation(Motion.settle, value: console.id)
+                .animation(Motion.swap, value: console.id)
                 .containerRelativeFrame(.vertical) { height, _ in
                     max(360, height - Layout.connectionHeight)
                 }

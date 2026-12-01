@@ -5,6 +5,7 @@ struct StreamView: View {
     let consoleID: Console.ID
     @Environment(Library.self) private var library
     @Environment(Controllers.self) private var controllers
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(SettingKey.quality) private var quality = StreamQuality.auto
@@ -181,8 +182,9 @@ struct StreamView: View {
             if let switchingTo, session.phase == .streaming || session.phase == .reconnecting {
                 SwitchingPicture(to: switchingTo)
                     .transition(.asymmetric(
-                        insertion: .opacity.animation(.easeOut(duration: 0.5)),
-                        removal: .opacity.animation(.easeInOut(duration: 0.7))))
+                        insertion: .opacity.animation(.easeOut(duration: 0.3)),
+                        // The picture is back: get out of its way quickly.
+                        removal: .opacity.animation(.easeOut(duration: 0.25))))
             }
             if quickMenuOpen, let console {
                 QuickMenu(consoleName: console.name, playingSince: playingSince,
@@ -237,7 +239,7 @@ struct StreamView: View {
                     openMenu: toggleQuickMenu, pictureInPicture: miniAction, end: { dismiss() },
                     endAndRest: endAndRest)
                     .padding(.top, 14)
-                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
             }
         }
         .miniControls(isMini: isMini,
@@ -245,7 +247,8 @@ struct StreamView: View {
                       expand: toggleMini, end: { dismiss() })
         .animation(.smooth(duration: 0.35), value: session.phase)
         .animation(.smooth(duration: 0.3), value: chromeVisible)
-        .animation(Motion.settle, value: quickMenuOpen)
+        // Opened from a key or the PS button many times a session: a short fade, no travel.
+        .animation(Motion.toggle, value: quickMenuOpen)
         .onChange(of: isMini) { _, small in if small { quickMenuOpen = false } }
         // Mid-game, a controller dying or waking is worth a word; it never covers the bar.
         .onChange(of: controllers.pads) { old, new in
@@ -874,7 +877,7 @@ private struct ConnectingView: View {
                         .rotationEffect(.degrees(16))
                         .offset(x: lift ? geo.size.width : -geo.size.width)
                         .blendMode(.plusLighter)
-                        .animation(.easeInOut(duration: 1.8), value: lift)
+                        .animation(.easeInOut(duration: 1.0), value: lift)
                         .opacity(lift ? 1 : 0)
                 }
                 .frame(width: geo.size.width, height: geo.size.height)
@@ -883,9 +886,13 @@ private struct ConnectingView: View {
                 .mask {
                     ZStack {
                         Rectangle()
+                        // The soft edge is drawn once and only scaled, so no blur is redone each frame over the video.
                         Circle()
-                            .frame(width: open ? reach : 0, height: open ? reach : 0)
-                            .blur(radius: 40)
+                            .fill(RadialGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.8),
+                                                        .init(color: .clear, location: 1)],
+                                                 center: .center, startRadius: 0, endRadius: reach / 2))
+                            .frame(width: reach, height: reach)
+                            .scaleEffect(open ? 1 : 0.001)
                             .blendMode(.destinationOut)
                     }
                     .compositingGroup()
@@ -926,15 +933,15 @@ private struct ConnectingView: View {
         }
     }
 
-    /// About 2.4 s in all, slow enough to watch: the light takes its time across the glass, then
-    /// the screen opens. It hands over on a timer, not on an animation finishing, so the game is
+    /// About 1.1 s in all: the light crosses the glass, then the screen opens. The stream's
+    /// controls wait for it, so it stays short. It hands over on a timer, not on an animation finishing, so the game is
     /// never left covered.
     private func arrive() async {
         guard !reduceMotion else { return arrived() }
-        withAnimation(.easeOut(duration: 0.8)) { lift = true }
-        try? await Task.sleep(for: .milliseconds(800))
-        withAnimation(.easeInOut(duration: 1.5)) { open = true }
-        try? await Task.sleep(for: .milliseconds(1550))
+        withAnimation(.easeOut(duration: 0.35)) { lift = true }
+        try? await Task.sleep(for: .milliseconds(350))
+        withAnimation(.smooth(duration: 0.7)) { open = true }
+        try? await Task.sleep(for: .milliseconds(750))
         arrived()
     }
 }
@@ -1446,7 +1453,7 @@ private struct SwitchingPicture: View {
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isModal)
         .onAppear {
-            withAnimation(.smooth(duration: 0.6).delay(0.15)) { shown = true }
+            withAnimation(.smooth(duration: 0.35).delay(0.1)) { shown = true }
             AccessibilityNotification.Announcement("Switching to \(to). Back in a few seconds.").post()
         }
     }

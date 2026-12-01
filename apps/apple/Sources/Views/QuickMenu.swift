@@ -41,18 +41,12 @@ struct QuickMenu: View {
     let end: () -> Void
     let endAndRest: () -> Void
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.appearsActive) private var appearsActive
     #if os(macOS)
     @Environment(Controllers.self) private var controllers
     /// Read again by `Controllers` when the menu closes, so a change here takes effect on Resume.
     @AppStorage(SettingKey.keyboardMouse) private var keyboardMouse = false
     #endif
-    /// Panel and controls settle into place; they're visible from the first frame either way.
-    @State private var settled = false
-
-    private var rise: CGFloat { settled || reduceMotion ? 0 : 12 }
-
     var body: some View {
         ZStack {
             // No dimming: the picture is what the figures are about.
@@ -82,7 +76,6 @@ struct QuickMenu: View {
                     }
                     #endif
                 }
-                .offset(y: -rise)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 // Words where they fit, symbols alone in a narrow window.
                 ViewThatFits(in: .horizontal) {
@@ -92,11 +85,9 @@ struct QuickMenu: View {
                 // A near miss beside a button must not close the menu.
                 .contentShape(.rect)
                 .onTapGesture {}
-                .offset(y: rise)
             }
             .padding(Layout.gutter)
         }
-        .onAppear { withAnimation(Motion.settle) { settled = true } }
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
         .accessibilityLabel("Quick menu")
@@ -261,7 +252,6 @@ private struct StreamReadout: View {
     let detail: Detail
 
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Brighter than the system's secondary, which washes out over a bright scene.
     private static let labelInk = Color.white.opacity(0.72)
@@ -360,7 +350,6 @@ private struct StreamReadout: View {
                 .frame(width: geo.size.width, height: geo.size.height, alignment: .leading)
                 .background(.white.opacity(0.12))
                 .clipShape(.capsule)
-                .animation(reduceMotion ? nil : .smooth(duration: 0.4), value: total)
             }
             .frame(height: 6)
             .accessibilityHidden(true)

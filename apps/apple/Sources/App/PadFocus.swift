@@ -546,7 +546,7 @@ private struct PadRing: View {
                 }
                 .frame(width: frame.width, height: frame.height)
                 .offset(x: frame.minX, y: frame.minY)
-                .animation(reduceMotion ? nil : .spring(duration: 0.28, bounce: 0.1), value: frame)
+                .animation(reduceMotion ? nil : .spring(duration: 0.2, bounce: 0), value: frame)
                 // While a scroll brings the control in, the ring stays inside the window or sheet.
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .clipped()

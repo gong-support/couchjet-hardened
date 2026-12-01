@@ -162,7 +162,8 @@ internet through PlayStation Network is built but not yet proven; treat it as ex
 your password; it keeps only the pairing key your console gives it, on your device.
 
 **Does it track me?** No ads, no analytics, no IDs. There's an optional anonymous install count
-(platform and version only) that you can switch off in Settings › Privacy.
+(platform and version only, sent to PostHog with a fresh random ID each time) that you can switch off
+in Settings › Privacy.
 
 **Is it faster than Sony's app?** We haven't measured them side by side yet, so we won't say.
 Results and method will be posted here once we have them.

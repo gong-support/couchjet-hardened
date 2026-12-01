@@ -614,7 +614,7 @@ class StreamActivity : ComponentActivity() {
                 AnimatedVisibility(
                     phase is Phase.Connecting,
                     enter = fadeIn(),
-                    exit = fadeOut(tween(700)) + scaleOut(tween(700), targetScale = 1.12f),
+                    exit = fadeOut(tween(450, easing = Strong)) + scaleOut(tween(450, easing = Strong), targetScale = 1.08f),
                 ) {
                     Connecting(lastConnecting, active = phase is Phase.Connecting)
                 }

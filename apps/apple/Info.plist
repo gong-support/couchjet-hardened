@@ -32,10 +32,10 @@
 	<true/>
 	<key>SUScheduledCheckInterval</key>
 	<integer>86400</integer>
-	<!-- Anonymous install count (InstallCount.swift, tools/count): the worker's URL ending in /v1.
-	     With it empty the app makes no request at all. -->
-	<key>CouchjetCountURL</key>
-	<string></string>
+	<!-- Anonymous install count (InstallCount.swift): the PostHog project key, the same public key the
+	     website uses. With it empty the app makes no request at all. -->
+	<key>CouchjetPostHogKey</key>
+	<string>phc_q3kVP55EgjUn6iGtC2nXcvHVZkPQSMyj5WZ5LdUeFiWY</string>
 	<!-- Not a service anyone offers: browsing for it is how the app learns that Local Network
 	     access is turned off (LocalNetworkAccess.swift). iPadOS refuses to browse a type not listed here. -->
 	<key>NSBonjourServices</key>

@@ -1,9 +1,13 @@
 import SwiftUI
 
-/// Couchjet's motion vocabulary: one spring for things that settle, one fade for things that leave.
+/// Couchjet's motion vocabulary: springs for things that settle, fades for things that toggle or leave.
 enum Motion {
     /// Decelerates to rest with no overshoot, the way the system’s own panels arrive.
     static let settle = Animation.smooth(duration: 0.45)
+    /// The same settle, quicker, for content swapped in place.
+    static let swap = Animation.smooth(duration: 0.25)
+    /// A brief fade for an overlay that opens and closes on demand.
+    static let toggle = Animation.easeOut(duration: 0.15)
     /// Short, so a page on its way out never sits as a ghost behind the one arriving.
     static let leave = Animation.easeOut(duration: 0.12)
 }

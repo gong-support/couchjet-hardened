@@ -55,32 +55,26 @@ const links = [
     letter-spacing: 0.02em;
     color: color-mix(in srgb, var(--color-ink) 19%, transparent);
   }
-  /* Two copies of the word share one cell. The top copy is a shade deeper and only shows through a soft band that drifts across, once every few seconds, like light moving over the letters. */
+  /* Two copies of the word share one cell. The top copy is a shade deeper and only shows through a soft band, fixed at rest. */
   .sig-stack { display: grid; }
   .sig-base, .sig-lit { grid-area: 1 / 1; display: block; }
-  /* The deeper copy shows through a band whose position (--p, in percent) Motion drifts back and forth. */
   .sig-lit {
     color: color-mix(in srgb, var(--color-ink) 27%, transparent);
-    --p: 100;
     -webkit-mask-image: linear-gradient(100deg, transparent 38%, #000 50%, transparent 62%);
     mask-image: linear-gradient(100deg, transparent 38%, #000 50%, transparent 62%);
     -webkit-mask-size: 280% 100%; mask-size: 280% 100%;
     -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
-    -webkit-mask-position: calc(var(--p) * 1%) 0; mask-position: calc(var(--p) * 1%) 0;
+    -webkit-mask-position: 100% 0; mask-position: 100% 0;
   }
 </style>
 
 <script>
-  import { animate, ease, reduced, scroll, whileSeen } from "../lib/motion";
+  import { animate, ease, reduced, scroll } from "../lib/motion";
 
   const clip = document.querySelector<HTMLElement>(".signature-clip");
   if (clip && !reduced()) {
     // The word climbs into the cut as one piece as the page ends, tied to scroll, so the letters always share a baseline. Visible by default; no fade.
     const word = clip.querySelector<HTMLElement>(".sig-stack");
-    if (word) scroll(animate(word, { y: ["30%", "0%", "0%"] }, { ease: [ease.out, "linear"], times: [0, 0.8, 1] }), { target: clip, offset: ["start end", "end end"] });
-
-    // A soft band of deeper tone drifts across the word, slowly, for as long as the footer is on screen.
-    const lit = clip.querySelector<HTMLElement>(".sig-lit");
-    if (lit) whileSeen(clip, () => animate(lit, { "--p": [100, 0] }, { duration: 14, ease: ease.inOut, repeat: Infinity, repeatType: "reverse" }));
+    if (word) scroll(animate(word, { transform: ["translateY(30%)", "translateY(0%)", "translateY(0%)"] }, { ease: [ease.out, "linear"], times: [0, 0.8, 1] }), { target: clip, offset: ["start end", "end end"] });
   }
 </script>

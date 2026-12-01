@@ -596,7 +596,7 @@ private struct ButtonView: View {
             .frame(width: frame.width, height: frame.height)
             .glassEffect(pressed ? litGlass : smokedGlass, in: shape)
             .scaleEffect(pressed && !reduceMotion ? 0.93 : 1)
-            .animation(.spring(duration: pressed ? 0.12 : 0.28, bounce: 0), value: pressed)
+            .animation(.spring(duration: pressed ? 0.1 : 0.16, bounce: 0), value: pressed)
             .position(x: frame.midX, y: frame.midY)
             .accessibilityLabel(glyphs.name(control))
     }

@@ -35,7 +35,7 @@ struct Backdrop: View {
                 .allowsHitTesting(false)
         }
         #endif
-        .animation(.smooth(duration: 1.2), value: scene)
+        .animation(.smooth(duration: 0.5), value: scene)
         .ignoresSafeArea()
         .accessibilityHidden(true)
     }
