@@ -30,3 +30,10 @@ No released binaries have been executed or verified. No latency/HDR changes were
 - Gameplay preview capture and disk access are disabled; existing upstream thumbnails are untouched. Apple bundle and widget IDs and URL scheme are fork-specific.
 - Sandbox entitlements have been added to the macOS project specification, pending real build and controller/network/voice testing. Regenerate the Xcode project and UniFFI bindings at build time; the committed generated files may still reflect upstream.
 - Unit tests cover account ID normalization, MAC validation, LAN address policy and rejection of public IPs; they have not yet been run. No claim is made about achieved latency or notarization.
+
+## Phase 3 — eliminate external services and verify builds
+
+- Removed Apple telemetry and update client implementations entirely, including Sparkle and its Swift package. The update menu now explains that the fork has no automatic updater; no analytics/update configuration remains in either Apple plist.
+- Updated both the XcodeGen specification and the checked-in Xcode project with fork identity and sandbox/hardened runtime settings. The build regenerates the FFI bindings from source. The unused legacy CLI OAuth redirect parser now rejects different destinations, duplicate codes and error responses. PKCE/state and legacy CLI/non-Apple credential paths are still outside the hardened Apple GUI scope.
+- CI now runs on security branch pushes and PRs, checks the locked Rust dependency graph with RustSec, runs Rust and Apple tests, verifies actual release app identity, entitlements and hardened runtime, and produces a GitHub build provenance attestation for a quarantined candidate. Tool archives and Actions versions are pinned; no automatic release is published.
+- No claim of independent reproducibility or Developer ID notarization. Real PS5 pairing, keychain access under the sandbox, HDR, controller/haptic/mic behaviour, and latency must be verified before installation guidance or release. A CI candidate is not a vetted distribution.

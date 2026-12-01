@@ -5,11 +5,6 @@ options:
     macOS: "26.0"
     iOS: "26.0"
   createIntermediateGroups: true
-packages:
-  Sparkle:
-    url: https://github.com/sparkle-project/Sparkle
-    from: 2.10.1
-
 # What the Mac and iPad apps share: the Rust engine, its bindings and the app's identity.
 settingGroups:
   CouchjetShared:
@@ -77,7 +72,6 @@ targets:
     templates: [CouchjetApp]
     platform: macOS
     dependencies:
-      - package: Sparkle
       - target: CouchjetWidget
     sources:
       - Sources
@@ -114,8 +108,7 @@ targets:
         HEADER_SEARCH_PATHS: "$(SRCROOT)/Generated"
 
   # iPadOS: the same app from the same sources (Sources/App/Platform.swift and `#if os(macOS)`
-  # hold the differences). No Sparkle: iPadOS lets only the App Store install apps, so the iPad
-  # app only announces new versions (UpdateNotice.swift).
+  # hold the differences). Neither Apple target has an update client.
   CouchjetPad:
     templates: [CouchjetApp]
     platform: iOS
@@ -123,8 +116,6 @@ targets:
       - target: CouchjetPadWidget
     sources:
       - path: Sources
-        excludes:
-          - App/Updater.swift
     settings:
       groups: [CouchjetShared]
       base:
@@ -140,8 +131,6 @@ targets:
         CODE_SIGN_STYLE: Automatic
         DEVELOPMENT_TEAM: X339Y2CT8V
         INFOPLIST_FILE: Info-iPad.plist
-        # Set by the release workflow; empty turns the update notice off.
-        COUCHJET_UPDATE_FEED: ""
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: Couchjet looks for PlayStation consoles on your network so you can play them on this iPad.

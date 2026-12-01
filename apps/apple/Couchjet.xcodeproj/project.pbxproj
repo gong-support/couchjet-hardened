@@ -7,12 +7,11 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A11CE1000000000000000002 /* LocalPairingSecurityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CE1000000000000000001 /* LocalPairingSecurityTests.swift */; };
 		0AE73CF649891F4E499F9716 /* StreamView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E7E3030E3964E3454CBB194 /* StreamView.swift */; };
-		0D0E73E4C0C4D21A8BF112B8 /* Updater.swift in Sources */ = {isa = PBXBuildFile; fileRef = C83162F1E955485387A8D8E2 /* Updater.swift */; };
 		0E4D9050B32A2C91541DE86E /* LANEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = D07B83B78EBD1FD490F0E303 /* LANEngine.swift */; };
 		10ED235B0C876A3A7B839650 /* Motion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6ADE3234AC916470A9E5A5E6 /* Motion.swift */; };
 		1394EBD574818056D0886C9E /* WidgetLinkTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9A15E178BF0A1F83FA08597 /* WidgetLinkTests.swift */; };
-		1C599B33EA966B741CCC011F /* UpdateNotice.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4E0A5379CA34B2128B81614 /* UpdateNotice.swift */; };
 		20F15D637CD4143DFD754460 /* Pairing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34FCA1F0D87F0A250556B4D6 /* Pairing.swift */; };
 		283828804E7071317996CDD8 /* Motion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6ADE3234AC916470A9E5A5E6 /* Motion.swift */; };
 		2960392520CAD4F15047E6CB /* TouchPad.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC44A3ADD0F106BA4BDC643E /* TouchPad.swift */; };
@@ -22,7 +21,6 @@
 		30C56095EA37FDA8A217487D /* TouchDemo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86256E6D433F091F33337CCF /* TouchDemo.swift */; };
 		30F15034ABD00CC52AFEEA62 /* rp_ffi.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BF4E2C7C0A9BD0F4F8574F3 /* rp_ffi.swift */; };
 		32B5A7678A984E4C62B07948 /* FirstRun.swift in Sources */ = {isa = PBXBuildFile; fileRef = EBB548AABDE6148731C1964E /* FirstRun.swift */; };
-		3743FDE71F34607C4F7FD399 /* InstallCount.swift in Sources */ = {isa = PBXBuildFile; fileRef = C74E510CFCE2EC8E5F60368D /* InstallCount.swift */; };
 		3CA9AC9383501E4E2D6E3D61 /* Chime.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3397EF6BAD82E1D015C7902 /* Chime.swift */; };
 		4138221545EF9424F4AF7061 /* ConsoleDetail.swift in Sources */ = {isa = PBXBuildFile; fileRef = D74BD623E62BAB0484758BA2 /* ConsoleDetail.swift */; };
 		417D910629AF57D60CEAF72F /* Intents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E9300B58EFDEB79E8D58A5B /* Intents.swift */; };
@@ -54,8 +52,6 @@
 		7AC640B1E3D30618E65F6B04 /* MiniWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4362AD6DD0E2B7CD95B0B3B6 /* MiniWindow.swift */; };
 		7B5FC44463D9B950E2CBA5EB /* Platform.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7AA0322A09D22B949862CBE /* Platform.swift */; };
 		7C23350B9464A47D2717B02A /* PadFocus.swift in Sources */ = {isa = PBXBuildFile; fileRef = B140C059D0977A21A3021085 /* PadFocus.swift */; };
-		7F955C1056FE08AFDEF0B212 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 2AA4FE322AAD66559977EC6C /* Sparkle */; };
-		83DF78F915A9013BEC486628 /* InstallCount.swift in Sources */ = {isa = PBXBuildFile; fileRef = C74E510CFCE2EC8E5F60368D /* InstallCount.swift */; };
 		8500F24EE93335269FB24A56 /* Library.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCD03F7EC238CC5C3B9FFF7F /* Library.swift */; };
 		94F3F20E5857E0295E18E5B0 /* rp_ffi.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BF4E2C7C0A9BD0F4F8574F3 /* rp_ffi.swift */; };
 		94F3FD8284413E2A90FCC2EB /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8620B444E6047688F25F887 /* SettingsView.swift */; };
@@ -70,7 +66,6 @@
 		B706BD74CBFB37C33F706613 /* VideoLayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA55BE070C430BAA5884D026 /* VideoLayer.swift */; };
 		B8EEA4A073C2ABB9B40EE33B /* CouchjetWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = CBB7203A4213C9964F4E451A /* CouchjetWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		BA838BD5C77D93C92898B25F /* VPN.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14C4D29E6414F4427EEB66ED /* VPN.swift */; };
-		BE1C94CA5229411DBEBB2E36 /* UpdateNotice.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4E0A5379CA34B2128B81614 /* UpdateNotice.swift */; };
 		C1E39AC2C7F8A4D28E920212 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 94A6CBAE4ABEAB2DC991E85E /* AppIcon.icon */; };
 		C58FFEE10F3822DA9C4581FD /* MiniWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4362AD6DD0E2B7CD95B0B3B6 /* MiniWindow.swift */; };
 		C59522AD57E9A799A68ECCA5 /* CouchjetPadWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = B580A4DDD6E548A294DA7332 /* CouchjetPadWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -79,7 +74,6 @@
 		CC3DBFAB1D215944B2C4AFF3 /* LibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A60A347B6CD0981C13192847 /* LibraryView.swift */; };
 		CCF1E24246A27664C685C7AF /* VPN.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14C4D29E6414F4427EEB66ED /* VPN.swift */; };
 		CDCB2B35EED6DB944E9C627D /* Toast.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F77BBB50B4CE218821CC206 /* Toast.swift */; };
-		D3D3C2E6498660ECBD117DE4 /* InstallCountTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 706392489B02BD928DE6180B /* InstallCountTests.swift */; };
 		D3D5A4A52C8765730E491B52 /* LicensesPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35E2390803B612E13C1CD125 /* LicensesPage.swift */; };
 		D4F41EB65B321C3775AB8389 /* VideoLayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA55BE070C430BAA5884D026 /* VideoLayer.swift */; };
 		D69AD748173C5C79177CDA46 /* BluetoothBattery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 621DB061654DC6672BE8648E /* BluetoothBattery.swift */; };
@@ -153,6 +147,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		A11CE1000000000000000001 /* LocalPairingSecurityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalPairingSecurityTests.swift; sourceTree = "<group>"; };
 		051AD1EF2AD634A41E5A44FF /* PictureInPicture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PictureInPicture.swift; sourceTree = "<group>"; };
 		0A2D4F5C92A5D911644D86E1 /* LastFrames.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LastFrames.swift; sourceTree = "<group>"; };
 		0BF4E2C7C0A9BD0F4F8574F3 /* rp_ffi.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = rp_ffi.swift; sourceTree = "<group>"; };
@@ -174,7 +169,6 @@
 		6ADE3234AC916470A9E5A5E6 /* Motion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Motion.swift; sourceTree = "<group>"; };
 		6E9300B58EFDEB79E8D58A5B /* Intents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Intents.swift; sourceTree = "<group>"; };
 		6FCBF582ED407D4D8C904A0D /* CouchjetWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CouchjetWidget.swift; sourceTree = "<group>"; };
-		706392489B02BD928DE6180B /* InstallCountTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstallCountTests.swift; sourceTree = "<group>"; };
 		7F77BBB50B4CE218821CC206 /* Toast.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Toast.swift; sourceTree = "<group>"; };
 		86256E6D433F091F33337CCF /* TouchDemo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TouchDemo.swift; sourceTree = "<group>"; };
 		907E30C3A8B7F8287CCEB018 /* UpdatesPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdatesPage.swift; sourceTree = "<group>"; };
@@ -190,11 +184,8 @@
 		AFD0B4A1FB1BEA6940671559 /* Engine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Engine.swift; sourceTree = "<group>"; };
 		B140C059D0977A21A3021085 /* PadFocus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PadFocus.swift; sourceTree = "<group>"; };
 		B3397EF6BAD82E1D015C7902 /* Chime.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Chime.swift; sourceTree = "<group>"; };
-		B4E0A5379CA34B2128B81614 /* UpdateNotice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateNotice.swift; sourceTree = "<group>"; };
 		B580A4DDD6E548A294DA7332 /* CouchjetPadWidget.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = CouchjetPadWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		B856E5048F27D8F1ECD745E8 /* Gloss.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Gloss.swift; sourceTree = "<group>"; };
-		C74E510CFCE2EC8E5F60368D /* InstallCount.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstallCount.swift; sourceTree = "<group>"; };
-		C83162F1E955485387A8D8E2 /* Updater.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Updater.swift; sourceTree = "<group>"; };
 		CBB7203A4213C9964F4E451A /* CouchjetWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = CouchjetWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		CCD03F7EC238CC5C3B9FFF7F /* Library.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Library.swift; sourceTree = "<group>"; };
 		D07B83B78EBD1FD490F0E303 /* LANEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LANEngine.swift; sourceTree = "<group>"; };
@@ -214,7 +205,6 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				7F955C1056FE08AFDEF0B212 /* Sparkle in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -236,15 +226,12 @@
 				A0D4FB2920FF8BEA81746EE8 /* ButtonMap.swift */,
 				D9CCF04B79513F835534038A /* Controllers.swift */,
 				323718B209B9D572B6E34F31 /* CouchjetApp.swift */,
-				C74E510CFCE2EC8E5F60368D /* InstallCount.swift */,
 				6E9300B58EFDEB79E8D58A5B /* Intents.swift */,
 				0A2D4F5C92A5D911644D86E1 /* LastFrames.swift */,
 				CCD03F7EC238CC5C3B9FFF7F /* Library.swift */,
 				92341447E638C1DB16EB0EF3 /* LocalNetworkAccess.swift */,
 				B140C059D0977A21A3021085 /* PadFocus.swift */,
 				A7AA0322A09D22B949862CBE /* Platform.swift */,
-				B4E0A5379CA34B2128B81614 /* UpdateNotice.swift */,
-				C83162F1E955485387A8D8E2 /* Updater.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -261,7 +248,7 @@
 			isa = PBXGroup;
 			children = (
 				DE3F1757E2A6660162EF9CC0 /* ButtonMapTests.swift */,
-				706392489B02BD928DE6180B /* InstallCountTests.swift */,
+				A11CE1000000000000000001 /* LocalPairingSecurityTests.swift */,
 				2048F08A492D390EF4B7B2A4 /* MiniWindowTests.swift */,
 				264CADC2F547165A5F7BF8FD /* StreamSessionTests.swift */,
 				E4FB581ADA060100E9CA8672 /* VPNTests.swift */,
@@ -434,7 +421,6 @@
 			);
 			name = Couchjet;
 			packageProductDependencies = (
-				2AA4FE322AAD66559977EC6C /* Sparkle */,
 			);
 			productName = Couchjet;
 			productReference = 46B21977A535AEC462FA7A3F /* Couchjet.app */;
@@ -499,7 +485,6 @@
 			mainGroup = 8F758967A000E3A0E915C42A;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
-				9D715DD9077BA4B78607515C /* XCRemoteSwiftPackageReference "Sparkle" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = F2FF14D3CFFD9E65358C00F9 /* Products */;
@@ -600,7 +585,6 @@
 				B54416AF0BAD38F8A5061DA3 /* Engine.swift in Sources */,
 				32B5A7678A984E4C62B07948 /* FirstRun.swift in Sources */,
 				B2F3ED5671596003CEE4264B /* Gloss.swift in Sources */,
-				3743FDE71F34607C4F7FD399 /* InstallCount.swift in Sources */,
 				417D910629AF57D60CEAF72F /* Intents.swift in Sources */,
 				0E4D9050B32A2C91541DE86E /* LANEngine.swift in Sources */,
 				B46B3EB947C2CC7DBD749533 /* LastFrames.swift in Sources */,
@@ -624,7 +608,6 @@
 				AAE553CC4BA6FFAF4E274D3C /* Toast.swift in Sources */,
 				9CF11B795C46F89E350B732C /* TouchDemo.swift in Sources */,
 				2960392520CAD4F15047E6CB /* TouchPad.swift in Sources */,
-				1C599B33EA966B741CCC011F /* UpdateNotice.swift in Sources */,
 				E6082D4E980524EC5229FF16 /* UpdatesPage.swift in Sources */,
 				CCF1E24246A27664C685C7AF /* VPN.swift in Sources */,
 				B706BD74CBFB37C33F706613 /* VideoLayer.swift in Sources */,
@@ -645,7 +628,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				43281FED7B9822A2B3B6C53E /* ButtonMapTests.swift in Sources */,
-				D3D3C2E6498660ECBD117DE4 /* InstallCountTests.swift in Sources */,
+				A11CE1000000000000000002 /* LocalPairingSecurityTests.swift in Sources */,
 				62016D9FEFAF7293FDE8C42C /* MiniWindowTests.swift in Sources */,
 				E708030C37DED572410CFBD0 /* StreamSessionTests.swift in Sources */,
 				754E9C025877FDD737219071 /* VPNTests.swift in Sources */,
@@ -667,7 +650,6 @@
 				C91B7FFEEE572E63E68D05A6 /* Engine.swift in Sources */,
 				2E0A7AC415585805F62692F2 /* FirstRun.swift in Sources */,
 				53E571CB18F4F78DC86B81F5 /* Gloss.swift in Sources */,
-				83DF78F915A9013BEC486628 /* InstallCount.swift in Sources */,
 				E1C52F017A3330A9F5B64D85 /* Intents.swift in Sources */,
 				7397D64C0617330B3166498E /* LANEngine.swift in Sources */,
 				D7875410630940FBE1EE8AB0 /* LastFrames.swift in Sources */,
@@ -691,8 +673,6 @@
 				CDCB2B35EED6DB944E9C627D /* Toast.swift in Sources */,
 				30C56095EA37FDA8A217487D /* TouchDemo.swift in Sources */,
 				689C0BDA731D9BC064DDA7CF /* TouchPad.swift in Sources */,
-				BE1C94CA5229411DBEBB2E36 /* UpdateNotice.swift in Sources */,
-				0D0E73E4C0C4D21A8BF112B8 /* Updater.swift in Sources */,
 				663CFDEF7D9B205E7EE5C4D7 /* UpdatesPage.swift in Sources */,
 				BA838BD5C77D93C92898B25F /* VPN.swift in Sources */,
 				D4F41EB65B321C3775AB8389 /* VideoLayer.swift in Sources */,
@@ -729,12 +709,14 @@
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 1;
-				ENABLE_HARDENED_RUNTIME = NO;
+				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				HEADER_SEARCH_PATHS = "$(SRCROOT)/Generated";
+				ENABLE_APP_SANDBOX = YES;
+				CODE_SIGN_ENTITLEMENTS = CouchjetHardened.entitlements;
 				INFOPLIST_FILE = Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = Couchjet;
+				INFOPLIST_KEY_CFBundleDisplayName = "Couchjet Hardened";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.games";
 				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "Couchjet reads your controller's battery level over Bluetooth, so it can show it while you play.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Couchjet looks for PlayStation consoles on your network so you can play them on this Mac.";
@@ -749,7 +731,7 @@
 				"OTHER_LDFLAGS[sdk=iphoneos*]" = "-lrp_ffi -liconv -framework MetalFX";
 				"OTHER_LDFLAGS[sdk=macosx*]" = "-lrp_ffi -liconv -framework MetalFX";
 				OTHER_SWIFT_FLAGS = "-Xcc -fmodule-map-file=$(SRCROOT)/Generated/rp_ffiFFI.modulemap";
-				PRODUCT_BUNDLE_IDENTIFIER = dev.couchjet.app;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.couchjet.hardened.app;
 				PRODUCT_NAME = Couchjet;
 				SDKROOT = macosx;
 				SWIFT_STRICT_CONCURRENCY = complete;
@@ -770,7 +752,7 @@
 					"@executable_path/../../Frameworks",
 				);
 				MARKETING_VERSION = 0.1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = dev.couchjet.ipad.widget;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.couchjet.hardened.ipad.widget;
 				PRODUCT_NAME = CouchjetWidget;
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
@@ -859,7 +841,7 @@
 					"@loader_path/../Frameworks",
 				);
 				OTHER_SWIFT_FLAGS = "-Xcc -fmodule-map-file=$(SRCROOT)/Generated/rp_ffiFFI.modulemap";
-				PRODUCT_BUNDLE_IDENTIFIER = dev.couchjet.tests;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.couchjet.hardened.tests;
 				SDKROOT = macosx;
 				SWIFT_STRICT_CONCURRENCY = complete;
 				SWIFT_VERSION = 6.0;
@@ -882,7 +864,7 @@
 					"@loader_path/../Frameworks",
 				);
 				OTHER_SWIFT_FLAGS = "-Xcc -fmodule-map-file=$(SRCROOT)/Generated/rp_ffiFFI.modulemap";
-				PRODUCT_BUNDLE_IDENTIFIER = dev.couchjet.tests;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.couchjet.hardened.tests;
 				SDKROOT = macosx;
 				SWIFT_STRICT_CONCURRENCY = complete;
 				SWIFT_VERSION = 6.0;
@@ -896,7 +878,6 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				COUCHJET_UPDATE_FEED = "";
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = X339Y2CT8V;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
@@ -904,7 +885,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				HEADER_SEARCH_PATHS = "$(SRCROOT)/Generated";
 				INFOPLIST_FILE = "Info-iPad.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = Couchjet;
+				INFOPLIST_KEY_CFBundleDisplayName = "Couchjet Hardened";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.games";
 				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "Couchjet reads your controller's battery level over Bluetooth, so it can show it while you play.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Couchjet looks for PlayStation consoles on your network so you can play them on this iPad.";
@@ -921,7 +902,7 @@
 				"OTHER_LDFLAGS[sdk=iphoneos*]" = "-lrp_ffi -liconv -framework MetalFX";
 				"OTHER_LDFLAGS[sdk=macosx*]" = "-lrp_ffi -liconv -framework MetalFX";
 				OTHER_SWIFT_FLAGS = "-Xcc -fmodule-map-file=$(SRCROOT)/Generated/rp_ffiFFI.modulemap";
-				PRODUCT_BUNDLE_IDENTIFIER = dev.couchjet.ipad;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.couchjet.hardened.ipad;
 				PRODUCT_NAME = Couchjet;
 				SDKROOT = iphoneos;
 				SUPPORTS_MACCATALYST = NO;
@@ -939,7 +920,7 @@
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 1;
-				ENABLE_HARDENED_RUNTIME = NO;
+				ENABLE_HARDENED_RUNTIME = YES;
 				INFOPLIST_FILE = "Widget/Info-Mac.plist";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -947,7 +928,7 @@
 					"@executable_path/../../../../Frameworks",
 				);
 				MARKETING_VERSION = 0.1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = dev.couchjet.app.widget;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.couchjet.hardened.app.widget;
 				PRODUCT_NAME = CouchjetWidget;
 				SDKROOT = macosx;
 				SKIP_INSTALL = YES;
@@ -964,7 +945,7 @@
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 1;
-				ENABLE_HARDENED_RUNTIME = NO;
+				ENABLE_HARDENED_RUNTIME = YES;
 				INFOPLIST_FILE = "Widget/Info-Mac.plist";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -972,7 +953,7 @@
 					"@executable_path/../../../../Frameworks",
 				);
 				MARKETING_VERSION = 0.1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = dev.couchjet.app.widget;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.couchjet.hardened.app.widget;
 				PRODUCT_NAME = CouchjetWidget;
 				SDKROOT = macosx;
 				SKIP_INSTALL = YES;
@@ -989,12 +970,14 @@
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 1;
-				ENABLE_HARDENED_RUNTIME = NO;
+				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				HEADER_SEARCH_PATHS = "$(SRCROOT)/Generated";
+				ENABLE_APP_SANDBOX = YES;
+				CODE_SIGN_ENTITLEMENTS = CouchjetHardened.entitlements;
 				INFOPLIST_FILE = Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = Couchjet;
+				INFOPLIST_KEY_CFBundleDisplayName = "Couchjet Hardened";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.games";
 				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "Couchjet reads your controller's battery level over Bluetooth, so it can show it while you play.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Couchjet looks for PlayStation consoles on your network so you can play them on this Mac.";
@@ -1009,7 +992,7 @@
 				"OTHER_LDFLAGS[sdk=iphoneos*]" = "-lrp_ffi -liconv -framework MetalFX";
 				"OTHER_LDFLAGS[sdk=macosx*]" = "-lrp_ffi -liconv -framework MetalFX";
 				OTHER_SWIFT_FLAGS = "-Xcc -fmodule-map-file=$(SRCROOT)/Generated/rp_ffiFFI.modulemap";
-				PRODUCT_BUNDLE_IDENTIFIER = dev.couchjet.app;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.couchjet.hardened.app;
 				PRODUCT_NAME = Couchjet;
 				SDKROOT = macosx;
 				SWIFT_STRICT_CONCURRENCY = complete;
@@ -1030,7 +1013,7 @@
 					"@executable_path/../../Frameworks",
 				);
 				MARKETING_VERSION = 0.1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = dev.couchjet.ipad.widget;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.couchjet.hardened.ipad.widget;
 				PRODUCT_NAME = CouchjetWidget;
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
@@ -1047,7 +1030,6 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				COUCHJET_UPDATE_FEED = "";
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = X339Y2CT8V;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
@@ -1055,7 +1037,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				HEADER_SEARCH_PATHS = "$(SRCROOT)/Generated";
 				INFOPLIST_FILE = "Info-iPad.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = Couchjet;
+				INFOPLIST_KEY_CFBundleDisplayName = "Couchjet Hardened";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.games";
 				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "Couchjet reads your controller's battery level over Bluetooth, so it can show it while you play.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Couchjet looks for PlayStation consoles on your network so you can play them on this iPad.";
@@ -1072,7 +1054,7 @@
 				"OTHER_LDFLAGS[sdk=iphoneos*]" = "-lrp_ffi -liconv -framework MetalFX";
 				"OTHER_LDFLAGS[sdk=macosx*]" = "-lrp_ffi -liconv -framework MetalFX";
 				OTHER_SWIFT_FLAGS = "-Xcc -fmodule-map-file=$(SRCROOT)/Generated/rp_ffiFFI.modulemap";
-				PRODUCT_BUNDLE_IDENTIFIER = dev.couchjet.ipad;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.couchjet.hardened.ipad;
 				PRODUCT_NAME = Couchjet;
 				SDKROOT = iphoneos;
 				SUPPORTS_MACCATALYST = NO;
@@ -1197,24 +1179,7 @@
 		};
 /* End XCConfigurationList section */
 
-/* Begin XCRemoteSwiftPackageReference section */
-		9D715DD9077BA4B78607515C /* XCRemoteSwiftPackageReference "Sparkle" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/sparkle-project/Sparkle";
-			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 2.10.1;
-			};
-		};
-/* End XCRemoteSwiftPackageReference section */
 
-/* Begin XCSwiftPackageProductDependency section */
-		2AA4FE322AAD66559977EC6C /* Sparkle */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 9D715DD9077BA4B78607515C /* XCRemoteSwiftPackageReference "Sparkle" */;
-			productName = Sparkle;
-		};
-/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = EB0F9314F536D5A5612AE259 /* Project object */;
 }

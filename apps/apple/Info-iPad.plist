@@ -26,19 +26,11 @@
 		<key>UIApplicationSupportsMultipleScenes</key>
 		<false/>
 	</dict>
-	<!-- Anonymous install count (InstallCount.swift): the PostHog project key, the same public key the
-	     website uses. With it empty the app makes no request at all. -->
-	<key>CouchjetPostHogKey</key>
-	<string></string>
 	<!-- Not a service anyone offers: browsing for it is how the app learns that Local Network
 	     access is turned off (LocalNetworkAccess.swift). iPadOS refuses to browse a type not listed here. -->
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_couchjet._tcp</string>
 	</array>
-	<!-- updates.json of the project's releases (UpdateNotice.swift); the release workflow sets
-	     COUCHJET_UPDATE_FEED. Empty in a build of your own, which then never checks. -->
-	<key>CouchjetUpdateFeed</key>
-	<string>$(COUCHJET_UPDATE_FEED)</string>
 </dict>
 </plist>

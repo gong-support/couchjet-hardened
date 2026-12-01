@@ -93,14 +93,23 @@ pub fn login_url() -> String {
 pub fn extract_code(input: &str) -> Result<String, Error> {
     let s = input.trim();
     let code = if s.contains(['/', '?', '=', ' ']) {
-        // Only the exact `code` query parameter; `error_code=` and friends don't count.
-        let query = s.split_once('?').map_or(s, |(_, q)| q);
+        let (base, query) = s.split_once('?').ok_or(Error::NoCode)?;
+        if base != REDIRECT_URL { return Err(Error::NoCode); }
         let query = query.split('#').next().unwrap_or("");
-        query.split('&').find_map(|kv| kv.strip_prefix("code=")).unwrap_or("")
+        let mut codes = query.split('&').filter_map(|kv| kv.strip_prefix("code="));
+        let code = codes.next().ok_or(Error::NoCode)?;
+        if codes.next().is_some() || query.split('&').any(|kv| kv.starts_with("error=")) {
+            return Err(Error::NoCode);
+        }
+        code
     } else {
         s
     };
-    if code.is_empty() { Err(Error::NoCode) } else { Ok(code.to_owned()) }
+    if code.is_empty() || code.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        Err(Error::NoCode)
+    } else {
+        Ok(code.to_owned())
+    }
 }
 
 /// Remote Play's account ID: the numeric PSN user_id as 8 bytes little-endian, base64.
@@ -161,6 +170,10 @@ mod tests {
         assert_eq!(extract_code("  v3_AbC  ").unwrap(), "v3_AbC");
         assert!(extract_code(REDIRECT_URL).is_err());
         assert!(extract_code("").is_err());
+        assert!(extract_code("https://example.invalid/?code=AbC123").is_err());
+        assert!(extract_code(&format!("{REDIRECT_URL}/unexpected?code=AbC123")).is_err());
+        assert!(extract_code(&format!("{REDIRECT_URL}?code=one&code=two")).is_err());
+        assert!(extract_code(&format!("{REDIRECT_URL}?code=one&error=access_denied")).is_err());
         assert!(extract_code(&format!("{REDIRECT_URL}?error_code=4165&error=access_denied")).is_err());
         assert_eq!(extract_code(&format!("{REDIRECT_URL}?error_code=1&code=Real#frag")).unwrap(), "Real");
     }

@@ -12,6 +12,12 @@ struct LocalPairingSecurityTests {
         #expect(Pairing.normalizedAccountID("AAAAAAAAAAA=") == nil)
     }
 
+    @Test func noUpdaterOrTelemetryConfiguration() {
+        for key in ["SUFeedURL", "SUPublicEDKey", "CouchjetPostHogKey", "CouchjetCountURL", "CouchjetUpdateFeed"] {
+            #expect(Bundle.main.object(forInfoDictionaryKey: key) == nil)
+        }
+    }
+
     @Test func validatesConsoleIdentity() {
         #expect(PairingCredentialStore.canonicalMAC("AABBCCDDEEFF") == "aabbccddeeff")
         #expect(PairingCredentialStore.canonicalMAC("192.168.50.6") == nil)

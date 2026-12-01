@@ -5,13 +5,9 @@ import SwiftUI
 struct CouchjetApp: App {
     #if os(macOS)
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    private let updater = Updater()
     #endif
     @State private var library: Library
     @State private var controllers: Controllers
-    #if os(iOS)
-    @State private var updates = UpdateNotice()
-    #endif
 
     init() {
         // Real consoles by default. COUCHJET_MOCK (any value) swaps in fake data for UI work.
@@ -44,7 +40,6 @@ struct CouchjetApp: App {
         LibraryView()
             .environment(library)
             .environment(controllers)
-            .environment(updates)
             .preferredColorScheme(.dark)
             .onOpenURL { url in Task { await library.play(fromLink: url) } }
             // One scene: the widget's link goes to it, and no second one opens.
@@ -54,7 +49,7 @@ struct CouchjetApp: App {
 
     var body: some Scene {
         #if os(macOS)
-        Window("Couchjet", id: "library") {
+        Window("Couchjet Hardened", id: "library") {
             LibraryView()
                 .environment(library)
                 .environment(controllers)
@@ -62,19 +57,15 @@ struct CouchjetApp: App {
                 .frame(minWidth: 860, minHeight: 600)
                 .onOpenURL { url in Task { await library.play(fromLink: url) } }
                 // The library window takes the widget's link, so no second window opens.
-                .handlesExternalEvents(preferring: ["couchjet://play"], allowing: ["*"])
+                .handlesExternalEvents(preferring: ["couchjet-hardened://play"], allowing: ["*"])
         }
         .defaultSize(width: 1120, height: 740)
-        .environment(updater)
         .windowToolbarStyle(.unified)
         .commands {
-            CommandGroup(after: .appInfo) {
-                CheckForUpdatesView(updater: updater)
-            }
             AppCommands(library: library)
         }
         #else
-        // iPadOS: settings open from the library's toolbar. Updates can only be announced (UpdateNotice).
+        // iPadOS: settings open from the library's toolbar.
         WindowGroup(id: "library") {
             #if DEBUG
             if TouchDemo.isOn { TouchDemo() } else { libraryRoot }
@@ -105,7 +96,6 @@ struct CouchjetApp: App {
             SettingsView()
                 .environment(library)
                 .environment(controllers)
-                .environment(updater)
         }
         .windowResizability(.contentSize)
         #endif

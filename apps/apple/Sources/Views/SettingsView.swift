@@ -43,16 +43,8 @@ enum SettingKey {
     static let keyboardMouse = "controls.keyboardMouse"
     /// Mac: how far the right stick goes for a mouse movement, a multiplier (1 = standard).
     static let mouseSpeed = "controls.mouse.speed"
-    /// iPad: say when a new version is out (UpdateNotice).
-    static let updateChecks = "updates.check"
-    /// iPad: when the update feed was last read, seconds since 1970.
-    static let updateChecked = "updates.checked"
-    /// iPad: the newest build the person said Not Now to.
-    static let updateSkipped = "updates.skipped"
     /// Switching to another app keeps the game playing in a small window on top (Mac).
     static let pictureInPicture = "picture.pip"
-    /// Legacy install count preference; the hardened fork does not send analytics.
-    static let countInstall = "privacy.countInstall"
 }
 
 /// The pages of Settings, listed down a sidebar the way System Settings lists its own.
