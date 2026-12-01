@@ -83,8 +83,7 @@ p, li, dd, th[scope="row"] { text-wrap: pretty; }
 ::selection { background: var(--color-ice); color: var(--color-ink); }
 
 /* The shader fades in over the poster once it has drawn; the poster is what shows without WebGL2. */
-.gloss { opacity: 0; transition: opacity 0.9s ease; }
-.gloss[data-ready="true"] { opacity: 1; }
+.gloss { opacity: 0; }
 
 /* One visible keyboard focus ring for every link and control. */
 :focus-visible { outline: 2px solid var(--color-blue); outline-offset: 3px; border-radius: 0.25rem; }
@@ -103,34 +102,4 @@ p, li, dd, th[scope="row"] { text-wrap: pretty; }
 @media (prefers-reduced-transparency: reduce) { .win-head { background: #fdf3ee; } }
 tbody tr:last-child .win { border-radius: 0 0 1rem 1rem; }
 
-/* Motion: small rises only. Everything is on screen by default; nothing fades from invisible,
-   so if an animation never runs the page is still complete. */
-@media (prefers-reduced-motion: no-preference) {
-  @keyframes rise { from { translate: 0 14px; } to { translate: 0 0; } }
-  @keyframes rise-sig { from { translate: 0 28%; } to { translate: 0 0; } }
-
-  /* Hero copy settles in once on load, staggered. */
-  #top .wrap.flex-col > * { animation: rise 0.7s cubic-bezier(0.165, 0.84, 0.44, 1) both; }
-  #top .wrap.flex-col > :nth-child(2) { animation-delay: 0.08s; }
-  #top .wrap.flex-col > :nth-child(3) { animation-delay: 0.16s; }
-
-  /* Below the fold: each block rises as it enters, tied to scroll position. */
-  @supports (animation-timeline: view()) {
-    main h2, main .feat, main .compare tbody tr, main .faq {
-      animation: rise linear both;
-      animation-timeline: view();
-      animation-range: entry 0% entry 45%;
-    }
-    /* The footer wordmark climbs into its cut as the page ends. */
-    .rise-sig {
-      animation: rise-sig linear both;
-      animation-timeline: --sig;
-      animation-range: entry 0% entry 100%;
-    }
-  }
-}
-
-@supports (animation-timeline: view()) {
-  .signature-clip { view-timeline: --sig block; }
-}
-
+/* Motion: every animation on the page runs through Motion (src/lib/motion.ts); CSS only holds the resting state. Everything is on screen by default, so if a script never runs the page is still complete. */

@@ -1,0 +1,512 @@
+---
+// Live recreation of Couchjet's quick menu over a clean frame of the stream. Positions are fractions of that 16:9 frame (laid out on 2557 x 1438),
+// so the panel, menu and controls sit where the app puts them at any size.
+import { Play, Pause, Volume2, VolumeX, Keyboard, Square, PictureInPicture2 } from "@lucide/astro";
+
+const modes = [
+  { id: "auto", label: "Automatic" },
+  { id: "sharp", label: "Sharpest" },
+  { id: "bal", label: "Balanced" },
+  { id: "slow", label: "Smoothest on slow Wi-Fi" },
+];
+const filters = [
+  { id: "hdr", label: "Brighter Colors (HDR)", on: false, gap: true },
+  { id: "sharp", label: "Sharper Picture", on: true, gap: true },
+  { id: "skies", label: "Smoother Skies and Shadows", on: true, gap: false },
+  { id: "edges", label: "Crisper Color Edges", on: true, gap: false },
+];
+// [label, key, value at rest, unit]
+const rows = [
+  ["Picture", "pic", "1920 × 1080 · H.265", ""],
+  ["Sent by console", "sent", "60", " fps"],
+  ["Made smoother", "smooth", "34", " fps"],
+  ["Data lost", "lost", "0.0", "%"],
+  ["Frames not shown", "dropped", "8", ""],
+  ["Playing for", "secs", "1:30", ""],
+];
+---
+
+<div class="hud-wrap" data-hud>
+  <div class="hud">
+    <section class="glass panel" aria-label="Live stream stats, demo">
+      <i class="sheen" aria-hidden="true"></i>
+      <header class="p-head">
+        <h3>PS5PRO-VR</h3>
+        <p>Great: Wi-Fi, <span data-roll="ping" role="img" aria-label="5">5</span> ms</p>
+      </header>
+      <div class="p-big">
+        <div><span class="lbl">Frame rate</span><b><span data-roll="fps" role="img" aria-label="66">66</span><small>fps</small></b></div>
+        <div><span class="lbl">Delay</span><b><span data-roll="delay" role="img" aria-label="4">4</span><small>ms</small></b></div>
+        <div><span class="lbl">Data</span><b><span data-roll="mbps" role="img" aria-label="7.4">7.4</span><small>Mbps</small></b></div>
+      </div>
+      <div class="card">
+        <span class="lbl">Time spent on each frame</span>
+        <div class="track" aria-hidden="true"><i class="seg a"></i><i class="seg b"></i></div>
+        <div class="legend">
+          <div><span class="dot d1"></span>Receive<br /><span data-roll="recv" role="img" aria-label="2.4">2.4</span> ms</div>
+          <div><span class="dot d2"></span>Prepare<br /><span data-roll="prep" role="img" aria-label="0.8">0.8</span> ms</div>
+          <div><span class="dot d3"></span>Display<br /><span data-roll="disp" role="img" aria-label="31.6">31.6</span> ms</div>
+        </div>
+      </div>
+      <dl class="card rows">
+        {
+          rows.map(([name, key, val, unit]) => (
+            <div>
+              <dt>{name}</dt>
+              <dd>
+                {key === "pic" ? <span data-pic>{val}</span> : <span data-roll={key} role="img" aria-label={val}>{val}</span>}
+                {unit}
+              </dd>
+            </div>
+          ))
+        }
+      </dl>
+    </section>
+
+    <div class="glass menu" id="hud-menu" role="group" aria-label="Picture quality, demo">
+      <i class="sheen" aria-hidden="true"></i>
+      <div class="mlist">
+        <i class="pill hov" aria-hidden="true"></i>
+        <i class="pill sel" aria-hidden="true"></i>
+        <p class="mhead">Quality</p>
+        {
+          modes.map((m) => (
+            <label class="row">
+              <input type="radio" name="hud-quality" value={m.id} checked={m.id === "sharp"} />
+              <svg viewBox="0 0 20 20" class="tick" aria-hidden="true"><path d="M3.5 10.5l4.2 4.2L16.5 5.5" /></svg>
+              <span>{m.label}</span>
+            </label>
+          ))
+        }
+        {
+          filters.map((f) => (
+            <>
+              {f.gap && <hr />}
+              <label class="row">
+                <input type="checkbox" name={`hud-${f.id}`} checked={f.on} />
+                <svg viewBox="0 0 20 20" class="tick" aria-hidden="true"><path d="M3.5 10.5l4.2 4.2L16.5 5.5" /></svg>
+                <span>{f.label}</span>
+              </label>
+            </>
+          ))
+        }
+      </div>
+    </div>
+
+    <button type="button" class="glass btn primary b-resume" data-act="pause" aria-label="Pause the demo stats">
+      <Pause class="ic i-pause" size="1.05em" fill="currentColor" stroke-width={0} aria-hidden="true" />
+      <Play class="ic i-play" size="1.05em" fill="currentColor" stroke-width={0} aria-hidden="true" />
+      <span data-label>Pause</span>
+    </button>
+    <button type="button" class="glass btn b-sound" data-act="toggle" aria-pressed="true" data-on="true" data-on-label="Sound On" data-off-label="Sound Off">
+      <Volume2 class="ic i-on" size="1.15em" stroke-width={1.9} aria-hidden="true" />
+      <VolumeX class="ic i-off" size="1.15em" stroke-width={1.9} aria-hidden="true" />
+      <span data-label>Sound On</span>
+    </button>
+    <button type="button" class="glass btn b-kbd" data-act="toggle" aria-pressed="false" data-on="false" data-on-label="Keyboard On" data-off-label="Keyboard Off">
+      <Keyboard class="ic" size="1.15em" stroke-width={1.7} aria-hidden="true" />
+      <span data-label>Keyboard Off</span>
+    </button>
+    <button type="button" class="glass btn b-pic" data-act="menu" aria-expanded="true" aria-controls="hud-menu">
+      <PictureInPicture2 class="ic" size="1.15em" stroke-width={1.7} aria-hidden="true" />
+      <span>Picture</span>
+    </button>
+    <button type="button" class="glass btn b-stop" data-act="stop" aria-label="Restart the demo stats">
+      <Square class="ic" size="0.95em" fill="currentColor" stroke-width={0} aria-hidden="true" />
+      <span>Stop</span>
+    </button>
+  </div>
+</div>
+
+<style is:global>
+  .hud-wrap { position: absolute; inset: 0; container-type: inline-size; }
+  .hud {
+    position: absolute; inset: 0;
+    /* 1em = 24 screenshot pixels, so every size below is the app's own. */
+    font-size: calc(100cqw / 2557 * 24);
+    line-height: 1.2; color: rgb(255 255 255 / 0.94);
+    font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+    font-variant-numeric: tabular-nums; letter-spacing: -0.005em;
+    -webkit-user-select: none; user-select: none;
+  }
+
+  /* Everything below is nested under .hud: the style block is global (the digit strips and icons are not Astro-scoped), so the short names must not leak. */
+  .hud {
+  /* Liquid glass: frost and saturation over the real picture, a lit top lip, faint chromatic edges, and a rim light that follows the pointer. */
+  .glass {
+    position: absolute; isolation: isolate; box-sizing: border-box;
+    --sx: 28%; --sy: 0%; --hot: 0;
+    background: linear-gradient(180deg, rgb(255 255 255 / 0.1), rgb(255 255 255 / 0) 42%), rgb(58 52 47 / 0.6);
+    -webkit-backdrop-filter: blur(1.5em) saturate(1.7) brightness(0.96);
+    backdrop-filter: blur(1.5em) saturate(1.7) brightness(0.96);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.24),
+      inset 1px 0 0 rgb(255 120 160 / 0.09),
+      inset -1px 0 0 rgb(100 205 255 / 0.12),
+      0 0.3em 0.55em -0.35em rgb(8 6 4 / 0.55);
+  }
+  .glass::before {
+    content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
+    background: radial-gradient(75% 95% at var(--sx) var(--sy), rgb(255 255 255 / 0.62), rgb(255 255 255 / 0.13) 55%, rgb(255 255 255 / 0.07));
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); mask-composite: exclude;
+  }
+  .glass::after {
+    content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 0;
+    background: radial-gradient(circle at var(--sx) var(--sy), rgb(255 255 255 / 0.12), rgb(255 255 255 / 0) 55%);
+    opacity: var(--hot);
+  }
+  .glass > :not(.sheen) { position: relative; z-index: 1; }
+  .sheen {
+    position: absolute !important; inset: 0; border-radius: inherit; overflow: hidden; pointer-events: none; z-index: 2 !important;
+    background: linear-gradient(105deg, rgb(255 255 255 / 0) 42%, rgb(255 255 255 / 0.2) 50%, rgb(255 255 255 / 0) 58%) no-repeat;
+    background-size: 260% 100%; background-position: calc(var(--bp, 140) * 1%) 0;
+  }
+
+  .panel { left: 2.738%; top: 9.458%; width: 28.94%; height: 60.15%; border-radius: 2.7em; padding: 1.9em 1.583em 1.5em; display: flex; flex-direction: column; }
+  .p-head, .p-big { padding-inline: 1.167em; }
+  .p-head h3 { margin: 0; font-size: 1.5em; font-weight: 600; letter-spacing: -0.01em; }
+  .p-head p { margin: 0.2em 0 0; color: rgb(255 255 255 / 0.74); }
+  .p-big { display: grid; grid-template-columns: repeat(3, 8.667em); margin-top: 1.1em; }
+  .lbl { display: block; color: rgb(255 255 255 / 0.8); }
+  .p-big b { display: block; margin-top: 0.1em; font-size: 2.667em; line-height: 1.05; font-weight: 600; letter-spacing: -0.02em; }
+  .p-big small { margin-left: 0.18em; font-size: 0.375em; font-weight: 500; color: rgb(255 255 255 / 0.72); letter-spacing: 0; }
+
+  .card { margin-top: 0.9em; border-radius: 1.2em; background: rgb(255 255 255 / 0.05); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.07); padding: 1.15em 1.167em; }
+  .p-big + .card { margin-top: 1.1em; }
+  /* One continuous bar: the segments butt together, the track rounds the left end and the last segment rounds its own right end. */
+  .track { display: flex; height: 0.5em; margin-top: 0.8em; border-radius: 1em; background: rgb(255 255 255 / 0.26); overflow: hidden; }
+  .seg { display: block; height: 100%; }
+  .seg.a { width: 6.9%; background: #fff; }
+  .seg.b { width: 2.3%; background: rgb(255 255 255 / 0.62); border-radius: 0 1em 1em 0; }
+  .legend { display: grid; grid-template-columns: repeat(3, 8.667em); margin-top: 0.75em; line-height: 1.35; }
+  .dot { display: inline-block; width: 0.5em; height: 0.5em; margin-right: 0.45em; border-radius: 50%; vertical-align: 0.05em; }
+  .d1 { background: #fff; } .d2 { background: rgb(255 255 255 / 0.62); } .d3 { background: rgb(255 255 255 / 0.4); }
+  .legend > div { padding-left: 0.95em; text-indent: -0.95em; }
+  .legend br + span { text-indent: 0; }
+  .rows { margin-bottom: 0; margin-top: 0.75em; padding-block: 0.75em; }
+  .rows > div { display: flex; justify-content: space-between; align-items: center; height: 2em; }
+  .rows dt { color: rgb(255 255 255 / 0.8); } .rows dd { margin: 0; text-align: right; }
+
+  /* Quality menu. */
+  .menu { transform-origin: 26% 100%; left: 57.255%; top: 53.012%; width: 18.147%; height: 35.188%; /* ends 1.3% above the buttons: the same gap as between the buttons */ border-radius: 1.5em; }
+  .mlist { position: relative; height: 100%; box-sizing: border-box; padding: 0.8em 0.667em 0.667em; }
+  .mhead { margin: 0; height: 1.833em; padding-left: 1.4em; display: flex; align-items: center; color: rgb(255 255 255 / 0.5); font-weight: 600; }
+  .mlist hr { border: 0; height: 0.917em; margin: 0; position: relative; background: none; }
+  .mlist hr::before { content: ""; position: absolute; left: 0.45em; right: 0.45em; top: 50%; height: 1px; margin-top: -0.5px; border-radius: 1px; background: rgb(255 255 255 / 0.2); }
+  .row { position: relative; z-index: 1; display: flex; align-items: center; height: 2em; padding-left: 2.125em; border-radius: 0.5em; cursor: pointer; white-space: nowrap; }
+  .row input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+  .row:has(input:focus-visible) { outline: 2px solid rgb(255 255 255 / 0.9); outline-offset: -2px; }
+  .tick { position: absolute; left: 0.72em; width: 0.85em; height: 0.85em; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 22; stroke-dashoffset: 22; }
+  .row:has(input:checked) .tick { stroke-dashoffset: 0; }
+  .row:has(input[type="radio"]:checked) { color: #fff; }
+  .pill { position: absolute; z-index: 0; left: 0.667em; right: 0.667em; top: 0; height: 2em; border-radius: 0.55em; pointer-events: none; }
+  .pill.sel {
+    background: linear-gradient(180deg, #5b97ff, #2f6bf1);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.42), inset 0 0 0 1px rgb(120 170 255 / 0.35), 0 0.2em 0.4em -0.25em rgb(20 60 160 / 0.7);
+  }
+  .pill.hov { background: rgb(255 255 255 / 0.13); opacity: 0; }
+
+  /* Controls. */
+  .btn { display: flex; align-items: center; justify-content: center; gap: 0.6em; border: 0; border-radius: 99em; padding: 0; font: inherit; font-weight: 500; color: #fff; cursor: pointer; top: 89.499%; height: 5.285%; }
+  .btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  .btn .ic { flex: none; }
+  /* One even gap (0.733%) between all five. */
+  .b-resume { left: 24.56%; width: 9.269%; } .b-sound { left: 34.562%; width: 10.364%; }
+  .b-kbd { left: 45.659%; width: 11.811%; } .b-pic { left: 58.203%; width: 8.917%; } .b-stop { left: 67.853%; width: 7.744%; }
+  .b-pic[aria-expanded="false"] { color: rgb(255 255 255 / 0.7); }
+  .btn.primary { background: linear-gradient(180deg, #fff, rgb(240 238 236 / 0.96)); color: #131211; box-shadow: inset 0 1px 0 #fff, 0 0.25em 0.5em -0.3em rgb(8 6 4 / 0.6); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .btn.primary::before { display: none; }
+  .b-resume .i-play, .b-resume[data-paused="true"] .i-pause { display: none; }
+  .b-resume[data-paused="true"] .i-play { display: block; }
+  .b-sound[data-on="false"] .i-on, .b-sound[data-on="true"] .i-off { display: none; }
+  .b-sound[data-on="false"] { color: rgb(255 255 255 / 0.7); }
+
+  /* Digit columns: each digit is a strip of 0 to 9 that rolls to its value. Each cell is exactly one line tall, so digits share a baseline with the text and points beside them. */
+  [data-roll] { display: inline-flex; vertical-align: top; }
+  .d { display: block; height: 1lh; overflow: hidden; }
+  .d > .strip { display: block; }
+  .d > .strip > i { display: block; height: 1lh; font-style: normal; }
+  }
+
+  @media (prefers-reduced-motion: reduce) { .hud .sheen { display: none; } }
+  /* Phones render the picture at about a third of the screenshot size, where glass text would be unreadable. */
+  @media (max-width: 40rem) { .hud-wrap { display: none; } }
+</style>
+
+<script>
+  import { animate, ease, go, hover, inView, press, reduced, set, spring, stagger } from "../lib/motion";
+
+  const root = document.querySelector<HTMLElement>("[data-hud]");
+  if (root) init(root);
+
+  function init(hud: HTMLElement) {
+    const motion = !reduced();
+    const q = <T extends HTMLElement>(s: string) => hud.querySelector<T>(s)!;
+    const all = <T extends HTMLElement>(s: string) => [...hud.querySelectorAll<T>(s)];
+
+    // ---- Modes: what the stats settle on for each quality choice. Illustrative values for a still scene. ----
+    type Base = { fps: number; delay: number; mbps: number; recv: number; prep: number; disp: number; smooth: number; pic: string; ping: number };
+    const modes: Record<string, Base> = {
+      auto: { fps: 66, delay: 4, mbps: 6.2, recv: 2.4, prep: 0.8, disp: 31.6, smooth: 34, pic: "1920 × 1080 · H.265", ping: 5 },
+      sharp: { fps: 66, delay: 4, mbps: 7.4, recv: 2.4, prep: 0.8, disp: 31.6, smooth: 34, pic: "1920 × 1080 · H.265", ping: 5 },
+      bal: { fps: 64, delay: 4, mbps: 5.1, recv: 2.1, prep: 0.8, disp: 31.9, smooth: 32, pic: "1920 × 1080 · H.265", ping: 5 },
+      slow: { fps: 62, delay: 6, mbps: 2.8, recv: 3.4, prep: 0.9, disp: 30.4, smooth: 30, pic: "1280 × 720 · H.265", ping: 8 },
+    };
+    let base = modes.sharp;
+    let secs = 90;
+    let paused = false;
+    let live = false;
+    let visible = false;
+
+    // ---- Rolling digits: each digit is a strip of 0 to 9 that Motion slides to its value. ----
+    const rolls = new Map<string, HTMLElement>();
+    all("[data-roll]").forEach((el) => {
+      rolls.set(el.dataset.roll!, el);
+      el.setAttribute("aria-label", el.textContent!.trim());
+    });
+    const shown = new Map<string, string>();
+    const at = (n: number) => ({ y: `${-n * 10}%` });
+    function put(key: string, text: string, delay = 0) {
+      const el = rolls.get(key);
+      if (!el || shown.get(key) === text) return;
+      const prev = shown.get(key);
+      el.setAttribute("aria-label", text);
+      const same = prev !== undefined && prev.length === text.length && [...text].every((c, i) => /\d/.test(c) === /\d/.test(prev[i]) && (/\d/.test(c) || c === prev[i])) && el.firstElementChild;
+      if (!same) {
+        el.textContent = "";
+        for (const c of text) {
+          if (/\d/.test(c)) {
+            const d = document.createElement("span");
+            d.className = "d";
+            d.setAttribute("aria-hidden", "true");
+            const strip = document.createElement("span");
+            strip.className = "strip";
+            for (let n = 0; n < 10; n++) { const i = document.createElement("i"); i.textContent = String(n); strip.append(i); }
+            d.append(strip);
+            el.append(d);
+            set(strip, at(Number(c)));
+          } else {
+            const s = document.createElement("span");
+            s.setAttribute("aria-hidden", "true");
+            s.textContent = c;
+            el.append(s);
+          }
+        }
+      } else {
+        [...text].forEach((c, i) => {
+          if (/\d/.test(c) && c !== prev![i]) go(el.children[i].firstElementChild as HTMLElement, at(Number(c)), { duration: 0.85, delay, ease: ease.roll });
+        });
+      }
+      shown.set(key, text);
+    }
+    const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+    const fmt = (b: Base): Record<string, string> => ({
+      fps: String(b.fps), delay: String(b.delay), mbps: b.mbps.toFixed(1), recv: b.recv.toFixed(1), prep: b.prep.toFixed(1), disp: b.disp.toFixed(1),
+      ping: String(b.ping), sent: "60", smooth: String(b.smooth), lost: "0.0", dropped: "8", secs: mmss(secs),
+    });
+    const pic = q("[data-pic]");
+    const segA = q(".seg.a");
+    const segB = q(".seg.b");
+
+    // The frame-time bar: widths are percentages, tweened as plain numbers.
+    const bar = { a: 6.9, b: 2.3 };
+    const barCtl: { a?: { stop: () => void }; b?: { stop: () => void } } = {};
+    function tween(which: "a" | "b", el: HTMLElement, to: number, instant = false) {
+      barCtl[which]?.stop();
+      if (instant || !motion) { bar[which] = to; el.style.width = `${to}%`; return; }
+      barCtl[which] = animate(bar[which], to, { duration: 0.9, ease: ease.soft, onUpdate: (v: number) => { bar[which] = v; el.style.width = `${v.toFixed(2)}%`; } });
+    }
+    function setBar(b: Base, instant = false) {
+      const total = b.recv + b.prep + b.disp;
+      tween("a", segA, (b.recv / total) * 100, instant);
+      tween("b", segB, (b.prep / total) * 100, instant);
+    }
+    function render(b: Base, instantBar = false) {
+      for (const [k, v] of Object.entries(fmt(b))) put(k, v);
+      if (pic.textContent !== b.pic) {
+        pic.textContent = b.pic;
+        go(pic, { opacity: [0.2, 1], filter: ["blur(3px)", "blur(0px)"] }, { duration: 0.42, ease: ease.soft });
+      }
+      setBar(b, instantBar);
+    }
+    const jit = (n: number) => (Math.random() * 2 - 1) * n;
+
+    function tick() {
+      if (!live || !visible || paused || document.hidden) return;
+      secs += 1;
+      const b: Base = {
+        ...base,
+        fps: base.fps + [-1, 0, 0, 1][Math.floor(Math.random() * 4)],
+        mbps: Math.max(0.5, base.mbps + jit(base.mbps * 0.05)),
+        recv: Math.max(0.5, base.recv + jit(0.25)),
+        prep: Math.max(0.3, base.prep + jit(0.06)),
+        disp: base.disp + jit(0.5),
+        smooth: base.smooth + Math.round(jit(1.4)),
+        ping: base.ping + (Math.random() < 0.15 ? (Math.random() < 0.5 ? -1 : 1) : 0),
+      };
+      render(b, true); // the bar moves by a fraction of a pixel per tick: not worth a tween
+    }
+
+    // ---- Entrance: the numbers roll up from zero the first time the picture is in view. ----
+    function zero() {
+      const z = fmt(base);
+      for (const k of Object.keys(z)) shown.delete(k);
+      for (const [k, v] of Object.entries(z)) put(k, v.replace(/\d/g, "0"));
+      tween("a", segA, 0, true);
+      tween("b", segB, 0, true);
+    }
+    function replay() {
+      if (!motion) return render(base);
+      zero();
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        const to = fmt(base);
+        [...rolls.keys()].forEach((k, i) => put(k, to[k], 0.04 * i));
+        setBar(base);
+        sweep();
+      }));
+    }
+    function sweep() {
+      for (const s of all(".sheen")) go(s, { "--bp": [140, -40] }, { duration: 1.5, ease: ease.inOut });
+    }
+    // The overlay comes up once: after the connecting screen has opened onto the game, or, when there is none, as the picture scrolls in.
+    const enter = (settle: boolean) => {
+      if (live) return;
+      live = true;
+      if (settle && motion) animate(all(".glass"), { opacity: [0, 1], scale: [0.94, 1], y: [14, 0] }, { delay: stagger(0.07), duration: 0.7, ease: ease.out });
+      replay();
+    };
+    hud.addEventListener("stream:arrived", () => enter(true));
+    inView(hud, () => { if (!hud.parentElement?.querySelector("[data-connect][data-armed]")) enter(false); }, { amount: 0.55 });
+    // The numbers only tick while any of the picture is on screen.
+    inView(hud, () => { visible = true; return () => { visible = false; }; });
+    setInterval(tick, 1000);
+
+    // ---- Glass follows the pointer ----
+    const glass = all(".glass");
+    const hot = new Map<HTMLElement, boolean>();
+    const setHot = (g: HTMLElement, on: boolean) => {
+      if (hot.get(g) === on) return;
+      hot.set(g, on);
+      go(g, { "--hot": on ? 1 : 0 }, { duration: 0.4, ease: ease.soft });
+    };
+    // At most once a frame: measure every piece first, then write, so the browser lays out once.
+    let ptr: PointerEvent | null = null;
+    function light() {
+      const e = ptr;
+      ptr = null;
+      if (!e) return;
+      const rects = glass.map((g) => g.getBoundingClientRect());
+      glass.forEach((g, i) => {
+        const r = rects[i];
+        const inside = e.clientX >= r.left - 40 && e.clientX <= r.right + 40 && e.clientY >= r.top - 40 && e.clientY <= r.bottom + 40;
+        if (inside) {
+          g.style.setProperty("--sx", `${(((e.clientX - r.left) / r.width) * 100).toFixed(1)}%`);
+          g.style.setProperty("--sy", `${(((e.clientY - r.top) / r.height) * 100).toFixed(1)}%`);
+        }
+        setHot(g, inside);
+      });
+    }
+    hud.addEventListener("pointermove", (e) => {
+      if (!ptr) requestAnimationFrame(light);
+      ptr = e;
+    });
+    hud.addEventListener("pointerleave", () => { ptr = null; glass.forEach((g) => setHot(g, false)); });
+
+    // ---- Quality menu ----
+    const list = q(".mlist");
+    const sel = q(".pill.sel");
+    const hov = q(".pill.hov");
+    const rowsEls = all<HTMLLabelElement>(".row");
+    const radios = all<HTMLInputElement>('input[type="radio"]');
+    const inputs = all<HTMLInputElement>(".row input");
+    const current = () => radios.find((r) => r.checked)!.closest<HTMLElement>(".row")!;
+    // The selection pill springs a little past its row and settles; the hover pill follows more tightly.
+    const place = (p: HTMLElement, row: HTMLElement, instant = false) => {
+      const y = row.offsetTop;
+      if (instant) return set(p, { y });
+      return go(p, { y }, p === sel ? { type: "spring", stiffness: 230, damping: 17 } : { type: "spring", stiffness: 420, damping: 36 });
+    };
+    const settle = () => place(sel, current(), true);
+    settle();
+    new ResizeObserver(settle).observe(list);
+
+    // Ticks draw themselves when a row becomes checked and un-draw when it is not.
+    const tickOf = (i: HTMLInputElement) => i.parentElement!.querySelector<SVGElement>(".tick")!;
+    const drawTick = (i: HTMLInputElement, instant = false) =>
+      instant ? set(tickOf(i), { strokeDashoffset: i.checked ? 0 : 22 }) : go(tickOf(i), { strokeDashoffset: i.checked ? 0 : 22 }, { duration: 0.38, ease: ease.soft });
+    inputs.forEach((i) => drawTick(i, true));
+
+    radios.forEach((r) => r.addEventListener("change", () => {
+      place(sel, current());
+      radios.forEach((x) => drawTick(x));
+      base = modes[r.value];
+      if (!paused) render(base);
+    }));
+    inputs.filter((i) => i.type === "checkbox").forEach((i) => i.addEventListener("change", () => drawTick(i)));
+
+    let hovOn = false;
+    rowsEls.forEach((row) => {
+      row.addEventListener("pointerenter", () => {
+        place(hov, row, !hovOn); // the first row the pointer meets: appear there, don't slide in from the top
+        if (!hovOn) { hovOn = true; go(hov, { opacity: 1 }, { duration: 0.2 }); }
+      });
+    });
+    list.addEventListener("pointerleave", () => { hovOn = false; go(hov, { opacity: 0 }, { duration: 0.2 }); });
+
+    // ---- Buttons: lighten on hover, sink on press, swap labels with a small settle. ----
+    const swap = (btn: HTMLElement, text: string) => {
+      const l = btn.querySelector<HTMLElement>("[data-label]");
+      if (!l) return;
+      l.textContent = text;
+      go(l, { y: ["35%", "0%"], filter: ["blur(2px)", "blur(0px)"] }, { duration: 0.4, ease: ease.soft });
+    };
+    for (const btn of all<HTMLElement>("button.btn")) {
+      const rest = getComputedStyle(btn).backgroundColor;
+      const lit = btn.classList.contains("primary") ? "rgb(255, 255, 255)" : "rgba(104, 98, 92, 0.62)";
+      hover(btn, () => {
+        go(btn, { backgroundColor: lit }, { duration: 0.25 });
+        return () => go(btn, { backgroundColor: rest }, { duration: 0.35 });
+      });
+      press(btn, () => {
+        go(btn, { scale: 0.965 }, spring(0.18, 0));
+        return () => go(btn, { scale: 1 }, spring(0.4, 0.3));
+      });
+    }
+    const panel = q(".panel");
+    const menu = q(".menu");
+    hud.addEventListener("click", (e) => {
+      const btn = (e.target as HTMLElement).closest<HTMLElement>("[data-act]");
+      if (!btn) return;
+      switch (btn.dataset.act) {
+        case "pause":
+          paused = !paused;
+          btn.dataset.paused = String(paused);
+          go(panel.querySelectorAll(".p-big, .rows"), { opacity: paused ? 0.55 : 1 }, { duration: 0.5 });
+          btn.setAttribute("aria-label", paused ? "Resume the demo stats" : "Pause the demo stats");
+          swap(btn, paused ? "Resume" : "Pause");
+          break;
+        case "toggle": {
+          const on = btn.dataset.on !== "true";
+          btn.dataset.on = String(on);
+          btn.setAttribute("aria-pressed", String(on));
+          swap(btn, (on ? btn.dataset.onLabel : btn.dataset.offLabel)!);
+          break;
+        }
+        case "menu": {
+          const open = btn.getAttribute("aria-expanded") !== "true";
+          btn.setAttribute("aria-expanded", String(open));
+          menu.inert = !open;
+          if (open) go(menu, { opacity: 1, scale: 1, y: 0, filter: "blur(0px)" }, spring(0.5, 0.12));
+          else go(menu, { opacity: 0, scale: 0.9, y: 10, filter: "blur(6px)" }, { duration: 0.28, ease: ease.out });
+          break;
+        }
+        case "stop":
+          secs = 0;
+          if (paused) q<HTMLElement>(".b-resume").click();
+          replay();
+          break;
+      }
+    });
+  }
+</script>

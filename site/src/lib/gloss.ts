@@ -1,3 +1,4 @@
+import { go } from "./motion";
 import { fragment, vertex } from "./gloss.frag";
 
 /**
@@ -123,7 +124,7 @@ export function startGloss(canvas: HTMLCanvasElement, host: HTMLElement): boolea
 
   resize();
   draw(performance.now());
-  canvas.dataset.ready = "true";
+  go(canvas, { opacity: 1 }, { duration: 0.9, ease: "easeOut" });
   new ResizeObserver(() => {
     resize();
     draw(performance.now());

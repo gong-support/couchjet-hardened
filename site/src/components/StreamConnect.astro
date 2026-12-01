@@ -1,0 +1,106 @@
+---
+// The app's connecting screen and its arrival (ConnectingView in StreamView.swift), played once over the picture:
+// the console's name on the moving backdrop, a band of light crosses, then the screen opens from the middle onto the game.
+// Hidden in the HTML; the script shows it only when it can also take it away, so the picture is never left covered.
+import Gloss from "./Gloss.astro";
+---
+
+<div class="connect" data-connect hidden aria-hidden="true">
+  <div class="connect-bg">
+    <div class="connect-gloss"><Gloss /></div>
+    <i class="connect-light"></i>
+  </div>
+  <div class="connect-copy">
+    <p class="connect-name">PS5PRO-VR</p>
+    <div class="connect-wait">
+      <p class="connect-step" data-step>Waking up…</p>
+      <svg class="connect-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+        <circle cx="12" cy="12" r="9" opacity="0.22"></circle>
+        <path d="M12 3a9 9 0 0 1 9 9"></path>
+      </svg>
+    </div>
+  </div>
+</div>
+
+<style is:global>
+  .connect { position: absolute; inset: 0; color: #fff; pointer-events: none; }
+  .connect[hidden] { display: none; }
+  /* Only the backdrop is masked: a hole with a soft edge whose radius (--r, percent of the corner distance) Motion widens. */
+  .connect-bg {
+    --r: -12;
+    position: absolute; inset: 0; overflow: hidden; background: #030509;
+    -webkit-mask-image: radial-gradient(circle at 50% 50%, transparent calc(var(--r) * 1% - 7%), #000 calc(var(--r) * 1% + 7%));
+    mask-image: radial-gradient(circle at 50% 50%, transparent calc(var(--r) * 1% - 7%), #000 calc(var(--r) * 1% + 7%));
+  }
+  .connect-gloss { position: absolute; inset: 0; }
+  /* One directional band of light, not a glow: it enters off one edge and leaves off the other. */
+  .connect-light {
+    position: absolute; top: -50%; left: 0; width: 30%; height: 200%; rotate: 16deg; opacity: 0;
+    background: linear-gradient(90deg, rgb(89 160 225 / 0), rgb(89 160 225 / 0.5), rgb(89 160 225 / 0));
+    mix-blend-mode: plus-lighter;
+  }
+  .connect-copy { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  .connect-name { margin: 0; font-family: var(--font-display); font-size: clamp(1.125rem, 3.3cqw, 2.75rem); font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
+  .connect-wait { display: flex; flex-direction: column; align-items: center; }
+  .connect-step { margin: 0.35em 0 0; font-size: clamp(0.8125rem, 1.55cqw, 1.25rem); font-weight: 500; color: rgb(255 255 255 / 0.72); }
+  .connect-spin { width: clamp(1rem, 1.9cqw, 1.5rem); height: auto; margin-top: clamp(0.75rem, 1.9cqw, 1.5rem); }
+</style>
+
+<script>
+  import { animate, ease, inView, reduced } from "../lib/motion";
+
+  const layer = document.querySelector<HTMLElement>("[data-connect]");
+  const screen = layer?.parentElement;
+  // Only when the picture is still below the fold: a visitor who is already looking at the game is not sent back to a loading screen.
+  if (layer && screen && !reduced() && screen.getBoundingClientRect().top > innerHeight * 0.6) {
+    const q = <T extends Element>(s: string) => layer.querySelector<T>(s)!;
+    const hud = screen.querySelector<HTMLElement>("[data-hud]");
+    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+    layer.hidden = false;
+    layer.dataset.armed = "";
+    if (hud) hud.style.opacity = "0";
+    const spin = animate(q(".connect-spin"), { rotate: 360 }, { duration: 0.9, ease: "linear", repeat: Infinity });
+
+    let over = false;
+    const arrived = () => hud?.dispatchEvent(new CustomEvent("stream:arrived"));
+    // Handing over is on a timer as well as at the end of the animation, so the game is never left covered.
+    const finish = () => {
+      if (over) return;
+      over = true;
+      spin.stop();
+      layer.hidden = true;
+      delete layer.dataset.armed;
+      if (hud) hud.style.opacity = "";
+      arrived();
+    };
+
+    inView(screen, () => {
+      setTimeout(finish, 7000);
+      void (async () => {
+        const step = q<HTMLElement>("[data-step]");
+        await wait(1200);
+        await animate(step, { opacity: 0 }, { duration: 0.2 });
+        step.textContent = "Connecting…";
+        animate(step, { opacity: 1 }, { duration: 0.3 });
+        await wait(1300);
+
+        // Beat one: the waiting line falls away, the name swells, light crosses the screen.
+        animate(q(".connect-wait"), { opacity: 0, y: 10 }, { duration: 0.8, ease: "easeOut" });
+        animate(q(".connect-name"), { scale: 1.12 }, { duration: 0.8, ease: "easeOut" });
+        animate(q(".connect-light"), { x: ["-150%", "420%"], opacity: [0, 1, 1, 0] }, { duration: 1.8, ease: ease.inOut, times: [0, 0.1, 0.9, 1] });
+        await wait(800);
+
+        // Beat two: the screen opens from the centre onto the game, and the overlay settles in as it clears.
+        animate(q(".connect-bg"), { "--r": [-12, 115] }, { duration: 1.5, ease: ease.inOut });
+        animate(q(".connect-gloss"), { scale: 1.35 }, { duration: 1.5, ease: ease.inOut });
+        animate(q(".connect-name"), { opacity: 0, filter: "blur(12px)" }, { duration: 1.1, ease: ease.inOut });
+        await wait(900);
+        if (hud) hud.style.opacity = "";
+        arrived();
+        await wait(650);
+        finish();
+      })();
+    }, { amount: 0.5 });
+  }
+</script>

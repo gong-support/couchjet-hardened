@@ -44,6 +44,10 @@ import Gloss from "./Gloss.astro";
     </nav>
 
     <div class="wrap flex flex-col items-center text-center">
+      <a href="/guides/help-test-couchjet-beta" class="beta-pill mb-5">
+        <span>Couchjet is in beta. Help us test it</span>
+        <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 14L14 6M7.5 6H14v6.5" /></svg>
+      </a>
       <h1 class="max-w-[14ch] font-display text-balance text-display font-semibold tracking-display text-white">
         Remote Play, done properly.
       </h1>
@@ -52,5 +56,59 @@ import Gloss from "./Gloss.astro";
       </p>
       <DownloadMenu class="mt-7" align="center" />
     </div>
+
+    <a href="#play" class="scroll-hint absolute bottom-5 left-1/2 -translate-x-1/2 text-ui text-white/85 hover:text-white">
+      <svg viewBox="0 0 24 32" width="22" height="30" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+        <rect x="3" y="2" width="18" height="28" rx="9" />
+        <path class="wheel" d="M12 8.5v4" />
+      </svg>
+      <span>Scroll to explore</span>
+    </a>
   </div>
 </section>
+
+<style>
+  /* Quiet on purpose: small, mostly transparent, text a step down from the headline. */
+  .beta-pill {
+    display: inline-flex; align-items: center; gap: 0.45rem;
+    padding: 0.38rem 0.85rem 0.38rem 1rem; border-radius: 999px;
+    position: relative;
+    background: rgb(6 13 31 / 0.34); color: rgb(255 255 255 / 0.82); font-size: 0.875rem; font-weight: 500; line-height: 1.2;
+    -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1);
+  }
+  /* The pill stays small to the eye; its tap area is a full 44px tall. */
+  .beta-pill::after { content: ""; position: absolute; inset: -0.5rem 0; }
+  .beta-pill:focus-visible, .scroll-hint:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+  .beta-pill svg { flex: none; }
+  .scroll-hint { display: flex; align-items: center; gap: 0.75rem; padding-block: 0.4375rem; white-space: nowrap; }
+  @media (max-height: 40rem) { .scroll-hint { display: none; } }
+</style>
+
+<script>
+  import { animate, ease, go, hover, reduced, spring, stagger, whileSeen } from "../lib/motion";
+
+  if (!reduced()) {
+    // The copy settles in once on load, staggered.
+    const copy = document.querySelectorAll<HTMLElement>("#top .wrap.flex-col > *");
+    animate(copy, { y: [14, 0] }, { duration: 0.8, delay: stagger(0.08), ease: ease.out });
+
+    // The wheel dot scrolls, eases back, and goes again, while the hero is on screen.
+    const wheel = document.querySelector(".wheel");
+    if (wheel) whileSeen(wheel, () => animate(wheel, { y: [0, 6, 0], opacity: [1, 0.2, 1] }, { duration: 2.6, ease: ease.inOut, repeat: Infinity, repeatDelay: 0.4 }));
+  }
+
+  // The pill lightens a touch and its arrow leans out on hover. Not gated on reduced motion: `go` then switches state at once, so the hover still reads.
+  const pill = document.querySelector<HTMLElement>(".beta-pill");
+  const arrow = pill?.querySelector("svg");
+  if (pill && arrow) {
+    hover(pill, () => {
+      go(pill, { backgroundColor: "rgba(6, 13, 31, 0.5)", color: "rgb(255, 255, 255)" }, { duration: 0.25 });
+      go(arrow, { x: 2, y: -2 }, spring(0.3, 0.25));
+      return () => {
+        go(pill, { backgroundColor: "rgba(6, 13, 31, 0.34)", color: "rgba(255, 255, 255, 0.82)" }, { duration: 0.35 });
+        go(arrow, { x: 0, y: 0 }, spring(0.4, 0));
+      };
+    });
+  }
+</script>

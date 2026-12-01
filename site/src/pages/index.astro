@@ -4,6 +4,8 @@ import { Image } from "astro:assets";
 import SiteFooter from "../components/SiteFooter.astro";
 import Base from "../layouts/Base.astro";
 import Hero from "../components/Hero.astro";
+import StreamHud from "../components/StreamHud.astro";
+import StreamConnect from "../components/StreamConnect.astro";
 import Faq from "../components/Faq.astro";
 import stream from "../assets/mac-game.webp";
 import { faqSchema, softwareSchema } from "../lib/schema";
@@ -80,6 +82,24 @@ const only = [
   "Android TV, on top of Mac, iPad and Android phone",
   "More controllers: Xbox pads, and remap any button",
 ];
+// Apple Pencil: one matte white cylinder lit from above and a little from the left. Down the side: highlight, core shadow, a band of light bounced back off the frame, then the dark of the contact.
+const pencilShade: [number, string][] = [[0, "#e6e8ec"], [0.06, "#f8f9fa"], [0.18, "#ffffff"], [0.4, "#f1f3f5"], [0.6, "#dde0e5"], [0.79, "#b4b9c1"], [0.9, "#c5c9d0"], [0.97, "#a4a9b1"], [1, "#8a8f98"]];
+const pencilOutline = "M17 0H163A3 3 0 0 1 166 3V5.9A3 3 0 0 1 163 8.9H17L1.2 5.45A1 1 0 0 1 1.2 3.45Z";
+const channels = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const shadeAt = (t: number) => {
+  const i = Math.max(1, pencilShade.findIndex(([offset]) => offset >= t));
+  const [o0, c0] = pencilShade[i - 1];
+  const [o1, c1] = pencilShade[i];
+  const to = channels(c1);
+  return `rgb(${channels(c0).map((v, j) => Math.round(v + (to[j] - v) * ((t - o0) / (o1 - o0)))).join(",")})`;
+};
+// The cone is cut into lengthwise bands that converge on the nib, so the shading narrows with the shape instead of being sliced by it.
+const pencilCone = Array.from({ length: 28 }, (_, i) => {
+  const [t0, t1] = [i / 28, (i + 1) / 28];
+  const base = (t: number) => (t * 8.9).toFixed(3);
+  const tip = (t: number) => (3.45 + t * 2).toFixed(3);
+  return { d: `M17.1 ${base(t0)}V${base(t1)}L1.2 ${tip(t1)}V${tip(t0)}Z`, fill: shadeAt((t0 + t1) / 2) };
+});
 ---
 
 <Base
@@ -93,7 +113,7 @@ const only = [
     <section id="play" class="band relative pb-0">
       <div class="wrap">
         <h2 class="max-w-[52rem] font-display text-h2 font-bold tracking-heading text-ink">
-          30 on the console.<br /><span class="text-orange">60 on your Mac.</span>
+          30 on the console.<br /><span class="text-orange"><span class="sr-only">60</span><span data-count="60" class="tabular-nums" aria-hidden="true">60</span> on your Mac.</span>
         </h2>
         <p class="mt-6 max-w-[40rem] text-lead text-pretty text-ink/88">
           Couchjet is a free, open-source Remote Play app for the PS5. Someone else on the TV, or the console in another room? Keep playing. GTA&nbsp;6 runs at 30 fps on the console; Smoother motion shows it at 60. It adds a little delay, so turn it off for competitive games. <a href="/guides/ps5-remote-play-on-mac" class="text-deep underline decoration-from-font underline-offset-[0.18em]">Set up PS5 Remote Play on Mac</a>.
@@ -102,15 +122,62 @@ const only = [
       <div class="wrap mt-[clamp(2rem,4vw,3.5rem)]">
         <div class="ipad">
           <div class="ipad-body">
+            <!-- Apple Pencil Pro held by the magnets on the camera edge, drawn to scale (166 x 8.9 mm against a 281.6 mm iPad). -->
+            <svg class="ipad-pencil" viewBox="0 0 166 8.9" aria-hidden="true">
+              <defs>
+                <linearGradient id="pencil-round" x1="0" y1="0" x2="0" y2="1">
+                  {pencilShade.map(([offset, color]) => <stop offset={offset} stop-color={color} />)}
+                </linearGradient>
+                <linearGradient id="pencil-end" x1="0" x2="1">
+                  <stop offset="0" stop-color="#606672" stop-opacity="0" />
+                  <stop offset="1" stop-color="#606672" stop-opacity="0.32" />
+                </linearGradient>
+                <clipPath id="pencil-shape"><path d={pencilOutline} /></clipPath>
+                <!-- Matte plastic: fine dark speckle, barely there. -->
+                <filter id="pencil-grain" x="0" y="0" width="100%" height="100%">
+                  <feTurbulence type="fractalNoise" baseFrequency="6" numOctaves="2" seed="7" />
+                  <feColorMatrix values="0 0 0 0 0.4  0 0 0 0 0.42  0 0 0 0 0.46  0.5 0.5 0.5 0 -0.68" />
+                </filter>
+                <filter id="pencil-soft" x="-5%" y="-200%" width="110%" height="500%"><feGaussianBlur stdDeviation="0.32" /></filter>
+                <filter id="pencil-softer" x="-5%" y="-400%" width="110%" height="900%"><feGaussianBlur stdDeviation="0.7 0.5" /></filter>
+                <!-- The shadow on the frame: nothing under the raised nib, deepening as the cone comes down to touch, then running a little past the cap, away from the light. -->
+                <linearGradient id="pencil-cast" gradientUnits="userSpaceOnUse" x1="5" x2="168.5">
+                  <stop offset="0" stop-opacity="0" />
+                  <stop offset="0.075" stop-opacity="0.85" />
+                  <stop offset="0.985" stop-opacity="0.85" />
+                  <stop offset="1" stop-opacity="0" />
+                </linearGradient>
+              </defs>
+              <!-- Two shadows where it rests: a wide soft one that dims the frame's bright edge, and a tight dark line right at the contact. -->
+              <rect x="5" y="8.7" width="163.5" height="1.1" fill="url(#pencil-cast)" fill-opacity="0.55" filter="url(#pencil-softer)" />
+              <rect x="16" y="8.78" width="150.6" height="0.34" fill="#000" fill-opacity="0.8" filter="url(#pencil-soft)" />
+              <g clip-path="url(#pencil-shape)">
+                <rect x="17" width="149" height="8.9" fill="url(#pencil-round)" />
+                {pencilCone.map((band) => <path d={band.d} fill={band.fill} stroke={band.fill} stroke-width="0.06" />)}
+                <circle cx="1.2" cy="4.45" r="1" fill="url(#pencil-round)" />
+                <!-- The nib is a touch greyer than the barrel, with a fine seam where it unscrews. -->
+                <rect width="8.6" height="8.9" fill="#788090" fill-opacity="0.17" />
+                <path d="M8.6 0V8.9" stroke="#6e7480" stroke-opacity="0.3" stroke-width="0.12" />
+                <!-- One soft highlight along the top of the barrel, and the dark of the frame creeping up the underside. -->
+                <rect x="18" y="1.05" width="144" height="0.85" fill="#fff" fill-opacity="0.75" filter="url(#pencil-soft)" />
+                <rect x="15" y="8.45" width="151" height="0.45" fill="#17191d" fill-opacity="0.3" filter="url(#pencil-soft)" />
+                <!-- The cap end turns away from the light. -->
+                <rect x="161.5" width="4.5" height="8.9" fill="url(#pencil-end)" />
+                <rect width="166" height="8.9" filter="url(#pencil-grain)" opacity="0.14" />
+              </g>
+              <path d={pencilOutline} fill="none" stroke="#707682" stroke-opacity="0.4" stroke-width="0.1" />
+            </svg>
             <div class="ipad-bezel">
               <span class="ipad-camera" aria-hidden="true"></span>
               <div class="ipad-screen">
                 <Image
                   src={stream}
-                  alt="GTA 6 streaming in Couchjet, quick menu open: 66 fps, 4 ms delay, 7.4 Mbps, time spent on each frame, and the quality menu"
+                  alt="GTA 6 streaming in Couchjet on a Mac, with the stats panel (frame rate, delay, data rate) and the quality menu open over the picture"
                   widths={[800, 1280, 1760, 2557]}
                   sizes="(min-width: 1472px) 1280px, 100vw"
                 />
+                <StreamHud />
+                <StreamConnect />
                 <span class="ipad-glare" aria-hidden="true"></span>
               </div>
             </div>
@@ -204,21 +271,95 @@ const only = [
 </Base>
 
 <script>
-  // Tilt the iPad toward the pointer. Mouse-class pointers only, and not with reduced motion.
+  import { animate, ease, go, hover, inView, reduced, scroll, set, spring } from "../lib/motion";
+
+  const calm = !reduced();
+
+  // "0 to 60": the headline number counts up once when it scrolls into view. The real value is in the HTML, so nothing is hidden if this never runs.
+  const count = document.querySelector<HTMLElement>("[data-count]");
+  if (count && calm) {
+    const to = Number(count.dataset.count);
+    inView(count, () => {
+      count.textContent = "00";
+      // Ease out hard: a fast launch that settles onto 60 like a speedometer needle.
+      animate(0, to, { duration: 2.2, ease: [0.25, 1, 0.5, 1], onUpdate: (v: number) => (count.textContent = String(Math.round(v)).padStart(2, "0")) });
+    }, { amount: 0.9 });
+  }
+
+  // Each block eases up a few pixels as it scrolls into place, tied to scroll position (no fade, so nothing is ever hidden).
+  // Not the comparison rows: moving a row would open a gap in the Couchjet column's tint above it.
+  if (calm) {
+    for (const el of document.querySelectorAll<HTMLElement>("main h2, main .faq")) {
+      scroll(animate(el, { y: [14, 0] }, { ease: "linear" }), { target: el, offset: ["start end", "start 0.72"] });
+    }
+  }
+
+  // Features: each icon draws itself and its text settles up, in a soft stagger, as the card enters. Without JS or with reduced motion nothing is touched and every card is simply there.
+  const feats = [...document.querySelectorAll<HTMLElement>(".feat")];
+  const parts = (f: HTMLElement) => ({ strokes: [...f.querySelectorAll<SVGElement>("svg *")], text: [...f.querySelectorAll<HTMLElement>("h3, p")] });
+  if (feats.length && calm) {
+    // Arm only the cards still below the fold; the ones already in view just play.
+    for (const f of feats) {
+      if (f.getBoundingClientRect().top < innerHeight * 0.9) continue;
+      const { strokes, text } = parts(f);
+      set(strokes, { pathLength: 0 });
+      set(text, { y: 14 });
+    }
+    let k = 0;
+    inView(feats, (el) => {
+      const { strokes, text } = parts(el as HTMLElement);
+      const d = k++ * 0.12;
+      setTimeout(() => (k = 0), 60);
+      animate(strokes, { pathLength: 1 }, { duration: 1.3, delay: d, ease: ease.draw });
+      animate(text, { y: 0 }, { duration: 1, delay: d + 0.38, ease: ease.out });
+    }, { amount: 0.3, margin: "0px 0px -6% 0px" });
+
+    // Hover: the icon does one small thing that fits it. Each entry is [target, state on hover, state at rest, own timing].
+    // No rest state means the hover plays through once and ends where it began.
+    type Fx = (svg: SVGElement) => [Element | Element[], Record<string, unknown>, Record<string, unknown>?, Record<string, unknown>?][];
+    const kids = (svg: SVGElement) => [...svg.children];
+    const fx: Record<string, Fx> = {
+      layers: (s) => [[kids(s)[0], { y: -2.5 }, { y: 0 }], [kids(s).at(-1)!, { y: 2.5 }, { y: 0 }]],
+      zap: (s) => [[s, { scale: 1.18, rotate: -10 }, { scale: 1, rotate: 0 }]],
+      code: (s) => [[s, { scaleX: 1.18 }, { scaleX: 1 }]],
+      pad: (s) => [[s, { rotate: -8, scale: 1.08 }, { rotate: 0, scale: 1 }]],
+      click: (s) => [[s, { scale: 1.15, x: 1, y: 1 }, { scale: 1, x: 0, y: 0 }]],
+      pip: (s) => [[kids(s).at(-1)!, { x: -3, y: -2 }, { x: 0, y: 0 }]],
+      play: (s) => [[s, { scale: 1.14 }, { scale: 1 }]],
+      alert: (s) => [[s, { rotate: [0, -10, 10, 0] }, undefined, { duration: 0.5, ease: ease.inOut }]],
+      swap: (s) => [[s, { scaleX: -1 }, { scaleX: 1 }]],
+    };
+    for (const f of feats) {
+      const make = fx[f.dataset.anim ?? ""];
+      if (!make) continue;
+      hover(f, () => {
+        const svg = f.querySelector("svg")!;
+        const steps = make(svg);
+        for (const [t, on, , timing] of steps) go(t as never, on, timing ?? spring(0.32, 0.3));
+        return () => {
+          for (const [t, , off] of steps) if (off) go(t as never, off, spring(0.4, 0));
+        };
+      });
+    }
+  }
+
+  // Tilt the iPad toward the pointer on a spring, and let the glare follow. Mouse-class pointers only.
   const ipad = document.querySelector<HTMLElement>(".ipad");
-  if (ipad && matchMedia("(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)").matches) {
+  const body = ipad?.querySelector<HTMLElement>(".ipad-body");
+  if (ipad && body && calm && matchMedia("(hover: hover) and (pointer: fine)").matches) {
     const max = { x: 1, y: 1.6 };
     ipad.addEventListener("pointermove", (e) => {
       const r = ipad.getBoundingClientRect();
       const nx = ((e.clientX - r.left) / r.width) * 2 - 1;
       const ny = ((e.clientY - r.top) / r.height) * 2 - 1;
-      ipad.style.setProperty("--rx", `${(-ny * max.x).toFixed(2)}deg`);
-      ipad.style.setProperty("--ry", `${(nx * max.y).toFixed(2)}deg`);
+      animate(body, { rotateX: -ny * max.x, rotateY: nx * max.y }, { type: "spring", stiffness: 70, damping: 16, mass: 1.1 });
       ipad.style.setProperty("--gx", `${((nx + 1) * 50).toFixed(1)}%`);
       ipad.style.setProperty("--gy", `${((ny + 1) * 50).toFixed(1)}%`);
     });
     ipad.addEventListener("pointerleave", () => {
-      for (const k of ["--rx", "--ry", "--gx", "--gy"]) ipad.style.removeProperty(k);
+      animate(body, { rotateX: 0, rotateY: 0 }, { type: "spring", stiffness: 60, damping: 16, mass: 1.2 });
+      ipad.style.removeProperty("--gx");
+      ipad.style.removeProperty("--gy");
     });
   }
 </script>
@@ -227,23 +368,55 @@ const only = [
   /* iPad Pro bezel and corner proportions; body is wider than a real 4:3 iPad so the whole 16:9 game frame fits with no crop and no bars; all sizes in cqw so it scales as one object. */
   .ipad { container-type: inline-size; width: 100%; perspective: 2400px; }
   .ipad-body {
-    transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
-    transition: transform 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+    position: relative;
+    margin-top: 3cqw; /* room for the pencil on the top edge */
     will-change: transform;
     aspect-ratio: 100 / 58.25;
     padding: 0.3cqw;
     border-radius: 3.4cqw;
-    background: linear-gradient(160deg, #6b6c70 0%, #2c2d30 18%, #1b1c1e 60%, #3a3b3f 100%);
+    /* Space black aluminium seen edge-on, lit from above: a bright line where the top edge turns to the light, then a slow fall to the unlit bottom edge. */
+    background:
+      linear-gradient(180deg, rgb(255 255 255 / 0.78) 0, rgb(255 255 255 / 0.2) 0.07cqw, rgb(255 255 255 / 0) 0.3cqw),
+      linear-gradient(90deg, rgb(255 255 255 / 0.1), rgb(255 255 255 / 0) 1.2cqw, rgb(255 255 255 / 0) calc(100% - 1.2cqw), rgb(0 0 0 / 0.25)),
+      linear-gradient(180deg, #6a6c72 0%, #3d3e42 9%, #2b2c2f 52%, #1a1b1d 92%, #2a2b2e 100%);
     box-shadow: 0 1.4cqw 1.8cqw -1.1cqw rgb(14 16 24 / 0.45), 0 0.25cqw 0.5cqw rgb(14 16 24 / 0.22);
   }
-  .ipad-bezel { position: relative; height: 100%; box-sizing: border-box; padding: 2cqw; border-radius: 3.1cqw; background: #050506; }
-  .ipad-camera {
-    position: absolute; top: 0.78cqw; left: 50%; width: 0.62cqw; height: 0.62cqw; translate: -50% 0; border-radius: 50%;
-    background: radial-gradient(circle at 35% 35%, #3b4254 0%, #0d0f16 45%, #020203 100%);
+  /* 166 mm of pencil on a 281.6 mm iPad is 59% of the width; it rests on the edge, centred over the camera. Its shadows are drawn inside the SVG, on the frame only: there is no surface under the overhanging tip to catch one. */
+  .ipad-pencil { position: absolute; left: 50%; bottom: calc(100% - 0.05cqw); width: 59cqw; translate: -50% 0; overflow: visible; }
+  /* Volume buttons on the top edge and the top button on the left edge: slivers of the same metal, just proud of the frame. */
+  .ipad-body::before, .ipad-body::after { content: ""; position: absolute; }
+  .ipad-body::before {
+    bottom: 100%; left: 6.8cqw; width: 3.5cqw; height: 0.14cqw; border-radius: 0.14cqw 0.14cqw 0 0;
+    background: #5c5e64;
+    /* The second button is this one again, 4.1cqw along; under both, the seam against the frame. */
+    box-shadow: 4.1cqw 0 0 #5c5e64, 0 0.04cqw 0 rgb(0 0 0 / 0.6), 4.1cqw 0.04cqw 0 rgb(0 0 0 / 0.6);
   }
-  .ipad-screen { position: relative; height: 100%; overflow: hidden; border-radius: 1.3cqw; background: #000; }
+  .ipad-body::after {
+    right: 100%; top: 6.2cqw; width: 0.14cqw; height: 3.5cqw; border-radius: 0.14cqw 0 0 0.14cqw;
+    background: linear-gradient(180deg, #4b4d52, #323336);
+    box-shadow: 0.04cqw 0 0 rgb(0 0 0 / 0.6);
+  }
+  /* Cover glass: black, a hairline gap to the metal, a rim that just catches the light, and one soft reflection falling across the top-left corner. */
+  .ipad-bezel {
+    position: relative; height: 100%; box-sizing: border-box; padding: 2cqw; border-radius: 3.1cqw;
+    background: linear-gradient(118deg, rgb(255 255 255 / 0.1) 0%, rgb(255 255 255 / 0.03) 20%, rgb(255 255 255 / 0) 36%), #0b0c0e;
+    box-shadow: inset 0 0 0 0.05cqw #000, inset 0 0 0 0.11cqw rgb(255 255 255 / 0.13);
+  }
+  /* Camera: metal ring, coated lens, one small glint from the light above. */
+  .ipad-camera {
+    position: absolute; top: 0.76cqw; left: 50%; width: 0.66cqw; height: 0.66cqw; translate: -50% 0; border-radius: 50%;
+    background:
+      radial-gradient(circle at 37% 33%, rgb(196 210 255 / 0.7) 0 6%, rgb(196 210 255 / 0) 10%),
+      radial-gradient(circle, #06070c 0 26%, #1a2238 30% 44%, #05060a 48% 62%, #25272c 66% 74%, #060607 78%);
+  }
+  .ipad-screen { position: relative; height: 100%; overflow: hidden; border-radius: 1.3cqw; background: #000; box-shadow: 0 0 0 0.05cqw rgb(255 255 255 / 0.055); }
   .ipad-screen img { display: block; width: 100%; height: 100%; object-fit: cover; }
-  .ipad-glare { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(70% 90% at var(--gx, 12%) var(--gy, 0%), rgb(255 255 255 / 0.07), rgb(255 255 255 / 0) 70%); }
+  .ipad-glare {
+    position: absolute; inset: 0; pointer-events: none;
+    background:
+      linear-gradient(118deg, rgb(255 255 255 / 0.045) 0%, rgb(255 255 255 / 0) 22%),
+      radial-gradient(70% 90% at var(--gx, 12%) var(--gy, 0%), rgb(255 255 255 / 0.07), rgb(255 255 255 / 0) 70%);
+  }
   /* Icon strokes that travel past the 24-unit viewBox on hover must not be clipped by the svg box. */
   .feat svg { overflow: visible; transition: color 0.45s ease; }
   /* Each icon takes its own colour on hover: nine hues at one lightness and strength, so none shouts over the others. */
@@ -257,21 +430,6 @@ const only = [
   .feat[data-anim="play"] { --hue: 30; }
   .feat[data-anim="alert"] { --hue: 70; }
   .feat[data-anim="swap"] { --hue: 175; }
-  @media (prefers-reduced-motion: no-preference) {
-    .feat svg { transition: color 0.45s ease, transform 0.3s cubic-bezier(0.165, 0.84, 0.44, 1); }
-    .feat:hover svg { transition-duration: 0.25s, 0.3s; }
-    .feat svg, .feat svg * { transform-box: fill-box; transform-origin: center; }
-    .feat svg * { transition: transform 0.3s cubic-bezier(0.165, 0.84, 0.44, 1); }
-    .feat[data-anim="layers"]:hover svg > :first-child { transform: translateY(-2.5px); }
-    .feat[data-anim="layers"]:hover svg > :last-child { transform: translateY(2.5px); }
-    .feat[data-anim="zap"]:hover svg { transform: scale(1.18) rotate(-10deg); }
-    .feat[data-anim="code"]:hover svg { transform: scaleX(1.18); }
-    .feat[data-anim="pad"]:hover svg { transform: rotate(-8deg) scale(1.08); }
-    .feat[data-anim="click"]:hover svg { transform: scale(1.15) translate(1px, 1px); }
-    .feat[data-anim="pip"]:hover svg > :last-child { transform: translate(-3px, -2px); }
-    .feat[data-anim="play"]:hover svg { transform: scale(1.14); }
-    .feat[data-anim="alert"]:hover svg { animation: shake 0.5s ease-in-out; }
-    .feat[data-anim="swap"]:hover svg { transform: scaleX(-1); }
-  }
-  @keyframes shake { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-10deg); } 75% { transform: rotate(10deg); } }
+  /* Hover motion on the icons runs in Motion; fill-box makes each part turn about its own centre. */
+  .feat svg, .feat svg * { transform-box: fill-box; transform-origin: center; }
 </style>
