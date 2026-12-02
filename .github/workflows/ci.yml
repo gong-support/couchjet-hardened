@@ -35,13 +35,47 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p build/security
-          cargo audit --file Cargo.lock --json --deny warnings > build/security/rustsec.json
+          status=0
+          cargo audit --file Cargo.lock --json --deny warnings > build/security/rustsec.json || status=$?
+          # Preserve the complete strict audit report. Only the documented, temporary
+          # build-tool maintenance warning may pass the diagnostic build gate.
+          python3 - "$status" <<'PY'
+          import datetime, json, pathlib, sys
+          report = json.loads(pathlib.Path("build/security/rustsec.json").read_text())
+          assert int(sys.argv[1]) in (0, 1), "audit tool failed unexpectedly"
+          assert report["database"]["advisory-count"] > 0, "empty advisory database"
+          assert report["lockfile"]["dependency-count"] > 0, "empty dependency graph"
+          assert report["vulnerabilities"]["count"] == 0 and not report["vulnerabilities"]["found"], "known vulnerability"
+          for kind, warnings in report["warnings"].items():
+              for warning in warnings:
+                  advisory = warning.get("advisory") or {}
+                  package = warning["package"]
+                  assert (
+                      kind == "unmaintained"
+                      and advisory.get("id") == "RUSTSEC-2026-0374"
+                      and package["name"] == "basic-toml"
+                      and package["version"] == "0.1.10"
+                      and datetime.datetime.now(datetime.timezone.utc).date() < datetime.date(2027, 1, 15)
+                  ), f"unapproved dependency warning: {kind}: {package['name']}"
+                  print("::warning::Temporary build-tool-only exception for RUSTSEC-2026-0374; expires 2027-01-15. Not a clean audit.")
+          PY
+      - name: Verify exception is absent from Apple library dependency graph
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.100.0 --profile minimal
+          cargo +1.100.0 tree --locked -p rp-ffi --target aarch64-apple-darwin --edges normal,build --prefix none > build/security/apple-library-dependencies.txt
+          if grep -E '^basic-toml v' build/security/apple-library-dependencies.txt; then
+            echo "Unmaintained dependency is present in the Apple library dependency graph"
+            exit 1
+          fi
+          cargo +1.100.0 tree --locked -p rp-ffi --features cli --target aarch64-apple-darwin --edges normal,build --prefix none > build/security/binding-generator-dependencies.txt
       - name: Upload audit report
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: rustsec-report
-          path: build/security/rustsec.json
+          path: build/security/
           if-no-files-found: ignore
 
   test:
