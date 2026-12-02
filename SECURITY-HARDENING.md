@@ -39,3 +39,10 @@ No released binaries have been executed or verified. No latency/HDR changes were
 - No claim of independent reproducibility or Developer ID notarization. Real PS5 pairing, keychain access under the sandbox, HDR, controller/haptic/mic behaviour, and latency must be verified before installation guidance or release. A CI candidate is not a vetted distribution.
 
 - Build and candidate artifact production are gated on the RustSec job. Removed the unused Apple Swift Internet-streaming entry point; inherited Rust/CLI remote code remains in the workspace, not a supported hardened target.
+
+## Verification procedure and release gate
+
+1. Enable GitHub Actions for the fork. Do not create release tags while the default branch contains the inherited upstream release workflow.
+2. Run Hardened CI on the security branch; the RustSec audit must pass before the macOS test/build job runs. No signing secrets or PSN credentials are needed. A successful push run must produce a candidate SHA-256 and provenance attestation. Inspect the actual run logs and reports, not just the configured workflow.
+3. Treat the resulting artifact as an unnotarized test candidate only. Verify its attestation against this repository and exact commit before testing. Confirm local pairing with a real PS5, credential persistence/deletion, discovery, 1080p60 HDR, controller input/haptics, audio/microphone and sandbox behavior. Measure additional display latency against the TV and check for unexpected outbound traffic.
+4. Do not publish or merge a vetted release until the required checks pass and limitations are recorded. Developer ID signing and notarization require separate authorized Apple credentials; no credentials should be committed to the repository.
