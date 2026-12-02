@@ -128,7 +128,7 @@ jobs:
         run: |
           xcodebuild -project apps/apple/Couchjet.xcodeproj -scheme Couchjet \
             -destination 'platform=macOS' -configuration Release -derivedDataPath build/release \
-            -disableAutomaticPackageResolution build
+            -disableAutomaticPackageResolution CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO build
       - name: Verify actual built app identity and safeguards
         shell: bash
         run: |
