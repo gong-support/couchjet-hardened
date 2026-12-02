@@ -18,7 +18,7 @@ pub(crate) struct Keychain {
 
 impl Keychain {
     pub(crate) fn new() -> Keychain {
-        Keychain { service: "dev.couchjet.psn" }
+        Keychain { service: "dev.couchjet.hardened.psn" }
     }
 }
 
@@ -84,7 +84,7 @@ mod tests {
     #[test]
     #[ignore]
     fn keychain_round_trip() {
-        let store = Keychain { service: "dev.couchjet.psn.selftest" };
+        let store = Keychain { service: "dev.couchjet.hardened.psn.selftest" };
         store.clear().unwrap();
         assert_eq!(store.load().unwrap(), None);
         store.save(b"first").unwrap();

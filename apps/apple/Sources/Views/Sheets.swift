@@ -21,9 +21,9 @@ struct PairingSheet: View {
             if needsSignIn {
                 FormSheet(
                     title: "Set Up \(console.name)",
-                    instructions: "Step 1 of 2. Sign in to PlayStation Network so your PlayStation knows this \(ThisDevice.name) is yours. Your password goes to Sony, not to Couchjet. Then you’ll type a code from your TV, so stay near the console.",
+                    instructions: "Step 1 of 2. Enter your numeric or Base64 PSN account ID. No sign-in or password is required. Then you’ll enter the pairing code from your TV.",
                     message: nil,
-                    primaryTitle: "Sign In", isBusy: false, canSubmit: true,
+                    primaryTitle: "Enter Account ID", isBusy: false, canSubmit: true,
                     submit: { isSigningIn = true }
                 ) { EmptyView() }
             } else {
@@ -38,7 +38,7 @@ struct PairingSheet: View {
                             .focused($focused)
                             .onChange(of: code) { error = nil }
                         if isSignedIn {
-                            Button("Use a different PlayStation Network account", action: switchAccount)
+                            Button("Use a different account ID", action: switchAccount)
                                 .padTarget("switchAccount", shape: .rect, action: switchAccount)
                             #if os(macOS)
                             .buttonStyle(.link)

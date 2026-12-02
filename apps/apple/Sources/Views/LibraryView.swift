@@ -94,8 +94,6 @@ struct LibraryView: View {
                 .environment(controllers)
                 .preferredColorScheme(.dark)
         }
-        // Only while nothing covers the library: no game, no Settings sheet.
-        .updateNotice(idle: playing == nil && !showsSettings)
         #endif
         // Not behind the first-launch page: the search brings up the system's Local Network
         // question, and that page says so first.
@@ -274,8 +272,8 @@ struct ConsoleActions: View {
             Button(console.isPaired ? "Set Up Again…" : "Set Up…") { library.pairingTarget = console }
         }
         if showsSetUp { Divider() }
-        // Only the list entry; setup stays, and the console comes back if it answers a search.
-        Button("Remove from List", role: .destructive) { library.remove(console.id) }
+        // Delete the fork's saved credentials when removing a console.
+        Button("Forget Pairing and Remove", role: .destructive) { library.remove(console.id) }
             .disabled(!library.canRemove(console.id))
         // Reachable here when the sidebar, and its Add Console button, is hidden.
         Divider()

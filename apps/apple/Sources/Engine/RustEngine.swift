@@ -79,19 +79,6 @@ final class EngineSessionRunner: Sendable {
         }
     }
 
-    /// As `connect`, through PlayStation Network: no address and no keys, the account finds the
-    /// console. Stopping also works while it is still being found.
-    static func connectOverInternet(
-        _ console: Console, internetID: String, options: StreamOptions
-    ) -> (EngineSessionRunner?, AsyncThrowingStream<SessionEvent, Error>) {
-        start(console, options: options, overInternet: true) { relay, microphone in
-            let config = EngineRemoteConfig(
-                consoleId: internetID, height: UInt32(options.resolution), fps: UInt32(options.fps),
-                hdr: options.hdr, microphone: microphone, highQuality: options.highQuality)
-            return try EngineStream.startRemote(config: config, events: relay, videoLayer: options.videoLayer)
-        }
-    }
-
     /// `open` starts the engine's stream; the second argument says whether the microphone is in.
     private static func start(
         _ console: Console, options: StreamOptions, overInternet: Bool,
@@ -441,18 +428,14 @@ struct EngineMessage: LocalizedError {
     var errorDescription: String? { message }
 }
 
-/// Keys from pairing, in `<Pairing.keysDirectory>/<mac>.regist`. Rust reads the files
-/// (`rp_core::RegistFile`, through `consoleKeys`).
+/// Local console keys from the fork-specific macOS/iPad Keychain.
 struct RegistKeys: Sendable {
     let registKey: Data
     let rpKey: Data
 
-    /// The file whose `mac` matches the console's discovery host-id; else, only when either side
-    /// has no MAC, the file whose `nickname` matches its name.
+    /// Require an exact discovery MAC; never use another console's keys based on its name.
     static func load(hostID: String?, name: String) -> RegistKeys? {
-        let dir = Pairing.keysDirectory.path(percentEncoded: false)
-        guard let keys = consoleKeys(keysDir: dir, hostId: hostID, name: name) else { return nil }
-        return RegistKeys(registKey: keys.registKey, rpKey: keys.rpKey)
+        PairingCredentialStore.load(mac: hostID)
     }
 }
 

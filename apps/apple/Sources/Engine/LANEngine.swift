@@ -4,11 +4,22 @@ import SwiftUI
 
 /// Talks to real PlayStations on the local network. Discovery and the connection check use
 /// the console's own discovery protocol, in Rust (`rp-ffi` over `crates/rp-proto/src/discovery.rs`).
-/// Streaming goes through the Rust engine (`rp-ffi`, see `RustEngine.swift`) with the keys from
-/// `~/.config/rp`, which PIN pairing (`Pairing.swift`) writes. A console that isn't on this
-/// network is reached through PlayStation Network instead, with the kept sign-in and no keys.
+/// Streaming uses the Rust engine and fork-specific Keychain keys. No Internet fallback.
 struct LANEngine: RemotePlayEngine {
     private let known = Known()
+
+    /// This fork's production Apple client only accepts private or link-local IPv4 destinations.
+    static func isLocalAddress(_ address: String) -> Bool {
+        let fields = address.split(separator: ".", omittingEmptySubsequences: false)
+        guard fields.count == 4,
+              fields.allSatisfy({ !$0.isEmpty && $0.utf8.allSatisfy({ (48...57).contains($0) }) }),
+              fields.allSatisfy({ UInt8($0) != nil })
+        else { return false }
+        let octets = fields.compactMap { UInt8($0) }
+        return octets[0] == 10 || (octets[0] == 172 && (16...31).contains(octets[1]))
+            || (octets[0] == 192 && octets[1] == 168)
+            || (octets[0] == 169 && octets[1] == 254)
+    }
 
     func discover() async throws -> [Console] {
         #if os(iOS)
@@ -32,7 +43,7 @@ struct LANEngine: RemotePlayEngine {
         #else
         let hosts = try await Self.discovery(nil) { try discoverConsoles(target: nil, timeoutMs: 2000) }
         #endif
-        return await hosts.asyncMap { await remember($0) }
+        return await hosts.filter { Self.isLocalAddress($0.address) }.asyncMap { await remember($0) }
     }
 
     #if os(iOS)
@@ -63,15 +74,17 @@ struct LANEngine: RemotePlayEngine {
     #endif
 
     func probe(address: String) async throws -> Console {
+        guard Self.isLocalAddress(address) else { throw EngineError.noAnswer(address) }
         let hosts = try await Self.discovery(address) { try discoverConsoles(target: address, timeoutMs: 2000) }
-        guard let host = hosts.first else { throw EngineError.noAnswer(address) }
+        guard let host = hosts.first(where: { Self.isLocalAddress($0.address) }) else { throw EngineError.noAnswer(address) }
         return await remember(host)
     }
 
     /// PIN pairing through Rust (`Pairing.pair`), which saves the keys `connect` reads.
     func pair(_ id: Console.ID, pin: String) async throws {
         guard let address = await known.address(for: id) else { throw PairingProblem.unreachable }
-        try await Pairing.pair(address: address, pin: pin)
+        guard Self.isLocalAddress(address) else { throw PairingProblem.unreachable }
+        try await Pairing.pair(address: address, pin: pin, expectedHostID: id)
     }
 
     /// Times a real discovery round trip to the console.
@@ -86,38 +99,18 @@ struct LANEngine: RemotePlayEngine {
         return LinkInfo(rttMs: ms, wired: wired, resolution: ms < 10 ? 1080 : 720, fps: 60, hdr: false)
     }
 
-    /// The app's own sign-in decides: signed out here, the account's consoles are not asked
-    /// for, even while `rp` keeps a sign-in in the same Keychain item. The app never clears
-    /// that item, so signing out here can't sign `rp` out.
-    func internetConsoles() async throws -> [InternetConsole] {
-        guard Pairing.accountID != nil else { throw EngineError.signInNeeded }
-        do {
-            return try await Task.detached { try psnConsoles() }.value
-                .map { InternetConsole(id: $0.id, name: $0.name, remotePlay: $0.remotePlay) }
-        } catch PsnError.SignInNeeded {
-            throw EngineError.signInNeeded
-        } catch {
-            throw EngineError.psnUnavailable
-        }
-    }
+    /// No PSN network discovery or Internet sessions in the hardened Apple app.
+    func internetConsoles() async throws -> [InternetConsole] { throw EngineError.signInNeeded }
 
-    /// How a game reaches the console.
     enum Route: Equatable {
         case thisNetwork
-        case internet(String)
-        /// Not set up here, and not on the account.
         case none
     }
 
-    /// This network first. A set-up console that missed the last search may still be here (a
-    /// lost reply, a console just waking), so it is asked once more at its address, and only
-    /// one that stays silent goes over the internet. `answersHere` takes about a second.
     static func route(for console: Console, hasKeys: Bool, answersHere: @Sendable () async -> Bool) async -> Route {
-        guard console.playsOverInternet, let internetID = console.internetID else {
-            return hasKeys ? .thisNetwork : .none
-        }
-        if hasKeys, !console.address.isEmpty, await answersHere() { return .thisNetwork }
-        return .internet(internetID)
+        guard hasKeys, !console.address.isEmpty else { return .none }
+        if console.playsOverInternet, !(await answersHere()) { return .none }
+        return .thisNetwork
     }
 
     func connect(_ console: Console, options: StreamOptions) -> AsyncThrowingStream<SessionEvent, Error> {
@@ -126,6 +119,9 @@ struct LANEngine: RemotePlayEngine {
         let started = OSAllocatedUnfairLock<(runner: EngineSessionRunner?, ended: Bool)>(initialState: (nil, false))
         return AsyncThrowingStream { continuation in
             let task = Task {
+                guard Self.isLocalAddress(console.address) else {
+                    return continuation.finish(throwing: LANEngineError.notYet)
+                }
                 let keys = RegistKeys.load(hostID: console.id, name: console.name)
                 let route = await Self.route(for: console, hasKeys: keys != nil) {
                     let address = console.address
@@ -134,8 +130,6 @@ struct LANEngine: RemotePlayEngine {
                 if Task.isCancelled { return continuation.finish() }
                 let (runner, events): (EngineSessionRunner?, AsyncThrowingStream<SessionEvent, Error>)
                 switch (route, keys) {
-                case let (.internet(internetID), _):
-                    (runner, events) = EngineSessionRunner.connectOverInternet(console, internetID: internetID, options: options)
                 case let (.thisNetwork, keys?):
                     (runner, events) = EngineSessionRunner.connect(console, keys: keys, options: options)
                 default:
@@ -196,9 +190,9 @@ struct LANEngine: RemotePlayEngine {
     }
 
     func lastFrame(_ id: Console.ID, final: Bool) async -> Data? {
-        guard let runner = await known.latest(for: id, forget: final) else { return nil }
-        // Below the stream's own threads: the conversion is a few million pixels of arithmetic.
-        return await Task.detached(priority: .utility) { runner.lastFrameJpeg() }.value
+        // Never capture a gameplay thumbnail. Release the retained runner at session end.
+        if final { _ = await known.latest(for: id, forget: true) }
+        return nil
     }
 
     /// Runs a blocking Rust discovery call off the main actor. An address that isn't one gets

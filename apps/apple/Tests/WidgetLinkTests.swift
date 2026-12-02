@@ -6,11 +6,11 @@ import Testing
 struct WidgetLinkTests {
     @Test func linkNameIsTrimmedAndBounded() throws {
         func name(_ link: String) -> String? { Library.linkedName(URL(string: link)!) }
-        #expect(name("couchjet://play") == "")
-        #expect(name("couchjet://play?name=%20Living%20Room%20") == "Living Room")
-        #expect(name("couchjet://play?name=\(String(repeating: "a", count: 64))")?.count == 64)
-        #expect(name("couchjet://play?name=\(String(repeating: "a", count: 65))") == nil)
-        #expect(name("couchjet://play?name=a%0Ab") == nil)
+        #expect(name("couchjet-hardened://play") == "")
+        #expect(name("couchjet-hardened://play?name=%20Living%20Room%20") == "Living Room")
+        #expect(name("couchjet-hardened://play?name=\(String(repeating: "a", count: 64))")?.count == 64)
+        #expect(name("couchjet-hardened://play?name=\(String(repeating: "a", count: 65))") == nil)
+        #expect(name("couchjet-hardened://play?name=a%0Ab") == nil)
     }
 
     private func console(_ id: String, _ name: String, address: String = "192.168.1.2") -> Console {

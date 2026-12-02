@@ -96,7 +96,7 @@ final class Library {
     /// A set-up console doesn't answer and no sign-in is kept: signing in would let it play
     /// over the internet. Offered once the search is done, until dismissed.
     func offersSignIn(for c: Console) -> Bool {
-        account == .signedOut && !signInOfferDismissed && hasScanned && !isScanning
+        !(engine is LANEngine) && account == .signedOut && !signInOfferDismissed && hasScanned && !isScanning
             && c.isPaired && c.state == .unreachable && liveStream(c.id) == nil
     }
 
@@ -470,11 +470,11 @@ final class Library {
         return name.count <= 64 && !name.contains(where: \.isNewline) ? name : nil
     }
 
-    /// The widget's Play link, `couchjet://play` with an optional `name`: plays that console, or
+    /// The widget's Play link, `couchjet-hardened://play` with an optional `name`: plays that console, or
     /// else the one last played, or the one a one-press play would pick; with none, Couchjet just
     /// comes forward on its list.
     func play(fromLink url: URL) async {
-        guard url.scheme == "couchjet", url.host == "play" else { return }
+        guard url.scheme == "couchjet-hardened", url.host == "play" else { return }
         // Not behind the first-launch page or a sheet the person is working in.
         guard !needsWelcome, !isSheetOpen else { return }
         guard let name = Self.linkedName(url) else {
@@ -529,6 +529,10 @@ final class Library {
 
     func remove(_ id: Console.ID) {
         guard canRemove(id) else { return }
+        if engine is LANEngine {
+            do { try PairingCredentialStore.remove(mac: id) }
+            catch { notice = error.localizedDescription; return }
+        }
         // An account console would come straight back with the next search: keep it away.
         if console(id)?.isInternetOnly == true { hiddenInternet.insert(id) }
         withAnimation(.smooth) { consoles.removeAll { $0.id == id } }
@@ -536,6 +540,14 @@ final class Library {
         verdicts[id] = nil
         if selection == id { selection = consoles.first?.id }
         if lastPlayedID == id { lastPlayedID = nil }
+    }
+
+    func forgetAllPairings() throws {
+        guard engine is LANEngine else { return }
+        guard consoles.allSatisfy({ canRemove($0.id) }) else { throw PairingProblem.other }
+        try PairingCredentialStore.removeAll()
+        for id in consoles.map(\.id) { update(id) { $0.isPaired = false } }
+        Pairing.signOut()
     }
 
     func update(_ id: Console.ID, _ change: (inout Console) -> Void) {
@@ -569,10 +581,6 @@ final class StreamSession {
     /// started past 30 s) and ends the session when it gives up. This only covers an engine
     /// that never answers.
     static let reconnectGrace: Duration = .seconds(60)
-
-    /// How often the console's page picture is refreshed while playing, so a crash or quit still
-    /// leaves a recent one.
-    static let frameSaveInterval: Duration = .seconds(60)
 
     private(set) var phase: Phase = .connecting
     private(set) var stats = StreamStats()
@@ -712,8 +720,6 @@ final class StreamSession {
             passcode = nil
             reaching = nil
         }
-        // Once the picture is up: a save every minute, and one when the session ends.
-        var frameSaver: Task<Void, Never>?
         do {
             for try await event in library.engine.connect(console, options: options) {
                 // A cancelled session (watchdog, End, window closed) must not overwrite its final phase.
@@ -732,7 +738,6 @@ final class StreamSession {
                     watchdog?.cancel()
                     passcode = nil
                     phase = .streaming
-                    if frameSaver == nil { frameSaver = saveFrames(console.id, library: library) }
                 case .reconnecting:
                     // Retries may repeat this event; the grace period counts from the first one.
                     if phase != .reconnecting {
@@ -767,29 +772,8 @@ final class StreamSession {
                 phase = .failed(title: wasPlaying ? "Connection lost" : "Couldn’t connect", message: error.localizedDescription)
             }
         }
-        // However it ended (Stop, Turn Off, the console, the link): the engine keeps the last
-        // picture past the end of the stream.
-        if let frameSaver {
-            frameSaver.cancel()
-            await saveFrame(console.id, final: true, library: library)
-        }
-    }
-
-    /// Saves the picture every `frameSaveInterval` while streaming, until cancelled.
-    private func saveFrames(_ id: Console.ID, library: Library) -> Task<Void, Never> {
-        Task {
-            while true {
-                try? await Task.sleep(for: Self.frameSaveInterval)
-                if Task.isCancelled { return }
-                if phase == .streaming { await saveFrame(id, final: false, library: library) }
-            }
-        }
-    }
-
-    /// The engine encodes off the main actor; only the save happens here.
-    private func saveFrame(_ id: Console.ID, final: Bool, library: Library) async {
-        guard let jpeg = await library.engine.lastFrame(id, final: final) else { return }
-        library.lastFrames.save(jpeg: jpeg, for: id)
+        // Release the engine's retained runner without keeping a gameplay image.
+        _ = await library.engine.lastFrame(console.id, final: true)
     }
 
     private func startWatchdog(_ name: String) {

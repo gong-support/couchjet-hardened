@@ -1,25 +1,179 @@
-name: CI
+name: Hardened CI
 on:
   push:
-    branches: [main]
+    branches: [main, 'security/**']
   pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: hardened-ci-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
-  test:
-    runs-on: xcode-27
+  dependency-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Use Xcode 27.2
-        run: sudo xcode-select -s /Applications/Xcode_27.2.app
+      - name: Fetch and verify pinned RustSec audit tool
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --proto '=https' --retry 3 \
+            https://github.com/rustsec/rustsec/releases/download/cargo-audit/v0.23.0/cargo-audit-x86_64-unknown-linux-gnu-v0.23.0.tgz \
+            -o "$RUNNER_TEMP/cargo-audit.tgz"
+          echo "b77993532b253fcbf550996d7716465ec3d734d4e74e7f87bfb65a19add0fb59  $RUNNER_TEMP/cargo-audit.tgz" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/cargo-audit"
+          tar -xzf "$RUNNER_TEMP/cargo-audit.tgz" -C "$RUNNER_TEMP/cargo-audit"
+          bin="$(find "$RUNNER_TEMP/cargo-audit" -type f -name cargo-audit -print -quit)"
+          test -n "$bin"
+          echo "$(dirname "$bin")" >> "$GITHUB_PATH"
+      - name: Audit the exact Cargo.lock against RustSec
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/security
+          status=0
+          cargo audit --file Cargo.lock --json --deny warnings > build/security/rustsec.json || status=$?
+          # Preserve the complete strict audit report. Only the documented, temporary
+          # build-tool maintenance warning may pass the diagnostic build gate.
+          python3 - "$status" <<'PY'
+          import datetime, json, pathlib, sys
+          report = json.loads(pathlib.Path("build/security/rustsec.json").read_text())
+          assert int(sys.argv[1]) in (0, 1), "audit tool failed unexpectedly"
+          assert report["database"]["advisory-count"] > 0, "empty advisory database"
+          assert report["lockfile"]["dependency-count"] > 0, "empty dependency graph"
+          assert report["vulnerabilities"]["count"] == 0 and not report["vulnerabilities"]["found"], "known vulnerability"
+          for kind, warnings in report["warnings"].items():
+              for warning in warnings:
+                  advisory = warning.get("advisory") or {}
+                  package = warning["package"]
+                  assert (
+                      kind == "unmaintained"
+                      and advisory.get("id") == "RUSTSEC-2026-0374"
+                      and package["name"] == "basic-toml"
+                      and package["version"] == "0.1.10"
+                      and datetime.datetime.now(datetime.timezone.utc).date() < datetime.date(2027, 1, 15)
+                  ), f"unapproved dependency warning: {kind}: {package['name']}"
+                  print("::warning::Temporary build-tool-only exception for RUSTSEC-2026-0374; expires 2027-01-15. Not a clean audit.")
+          PY
+      - name: Verify exception is absent from Apple library dependency graph
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.100.0 --profile minimal
+          cargo +1.100.0 tree --locked -p rp-ffi --target aarch64-apple-darwin --edges normal,build --prefix none > build/security/apple-library-dependencies.txt
+          if grep -E '^basic-toml v' build/security/apple-library-dependencies.txt; then
+            echo "Unmaintained dependency is present in the Apple library dependency graph"
+            exit 1
+          fi
+          cargo +1.100.0 tree --locked -p rp-ffi --features cli --target aarch64-apple-darwin --edges normal,build --prefix none > build/security/binding-generator-dependencies.txt
+      - name: Upload audit report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: rustsec-report
+          path: build/security/
+          if-no-files-found: ignore
+
+  test:
+    needs: dependency-audit
+    runs-on: xcode-27
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    env:
+      RUSTUP_TOOLCHAIN: "1.100.0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pin Xcode and Rust toolchains
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo xcode-select -s /Applications/Xcode_27.2.app
+          xcodebuild -version
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy
+          rustc --version
+      - name: Fetch and verify XcodeGen 2.49.0
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --proto '=https' --retry 3 \
+            https://github.com/yonaskolb/XcodeGen/releases/download/2.49.0/xcodegen.zip \
+            -o "$RUNNER_TEMP/xcodegen.zip"
+          echo "ae5598b33a19ad1e23e775d6648f97375c3529c970905f489358a21055b65e53  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          mkdir "$RUNNER_TEMP/xcodegen"
+          ditto -x -k "$RUNNER_TEMP/xcodegen.zip" "$RUNNER_TEMP/xcodegen"
+          bin="$(find "$RUNNER_TEMP/xcodegen" -type f -name xcodegen -print -quit)"
+          test -n "$bin"
+          "$bin" --version
+          echo "$(dirname "$bin")" >> "$GITHUB_PATH"
       - name: Rust tests and lint
         run: |
           cargo test --workspace --locked
           cargo clippy --workspace --all-targets --locked -- -D warnings
-      - name: App builds
+      - name: Regenerate project and run Apple tests
         run: |
-          brew install xcodegen
           (cd apps/apple && xcodegen generate)
-          xcodebuild -project apps/apple/Couchjet.xcodeproj -scheme Couchjet -disableAutomaticPackageResolution build
+          xcodebuild -project apps/apple/Couchjet.xcodeproj -scheme Couchjet \
+            -destination 'platform=macOS' -configuration Debug -derivedDataPath build/test \
+            -disableAutomaticPackageResolution test
+      - name: Build release candidate
+        run: |
+          xcodebuild -project apps/apple/Couchjet.xcodeproj -scheme Couchjet \
+            -destination 'platform=macOS' -configuration Release -derivedDataPath build/release \
+            -disableAutomaticPackageResolution CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO build
+      - name: Verify actual built app identity and safeguards
+        shell: bash
+        run: |
+          set -euo pipefail
+          app=build/release/Build/Products/Release/Couchjet.app
+          test -d "$app"
+          codesign --verify --deep --strict "$app"
+          mkdir -p build/security
+          codesign -dv --verbose=4 "$app" 2>build/security/codesign.txt
+          grep -Eq 'flags=.*runtime' build/security/codesign.txt
+          codesign -d --entitlements :- "$app" >build/security/entitlements.plist
+          python3 - <<'PY'
+          import plistlib, pathlib
+          app = pathlib.Path("build/release/Build/Products/Release/Couchjet.app")
+          with (app / "Contents/Info.plist").open("rb") as f:
+              info = plistlib.load(f)
+          assert info["CFBundleIdentifier"] == "dev.couchjet.hardened.app"
+          for key in ["SUFeedURL", "SUPublicEDKey", "CouchjetPostHogKey", "CouchjetCountURL", "CouchjetUpdateFeed"]:
+              assert key not in info, key
+          with pathlib.Path("build/security/entitlements.plist").open("rb") as f:
+              entitlements = plistlib.load(f)
+          for key in ["com.apple.security.app-sandbox", "com.apple.security.network.client", "com.apple.security.network.server", "com.apple.security.device.audio-input", "com.apple.security.device.bluetooth"]:
+              assert entitlements.get(key) is True, key
+          for key in ["com.apple.security.get-task-allow", "com.apple.security.cs.disable-library-validation", "com.apple.security.cs.allow-unsigned-executable-memory", "com.apple.security.cs.allow-dyld-environment-variables"]:
+              assert not entitlements.get(key), key
+          assert not list(app.rglob("Sparkle.framework"))
+          PY
+          ditto -c -k --sequesterRsrc --keepParent "$app" build/Couchjet-Hardened-candidate.zip
+          shasum -a 256 build/Couchjet-Hardened-candidate.zip > build/security/candidate.sha256
+      - name: Attest build provenance (fork push only)
+        if: github.event_name == 'push' && github.repository == 'gong-support/couchjet-hardened'
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2.4.0
+        with:
+          subject-path: build/Couchjet-Hardened-candidate.zip
+      - name: Upload build checks (no public release)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: macos-security-checks
+          path: build/security/
+          if-no-files-found: ignore
+      - name: Upload quarantined test candidate
+        if: success() && github.event_name == 'push' && github.repository == 'gong-support/couchjet-hardened'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: macos-UNNOTARIZED-test-candidate
+          path: build/Couchjet-Hardened-candidate.zip
+          if-no-files-found: error

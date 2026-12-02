@@ -201,7 +201,7 @@ private struct Hero: View {
         if console.isPaired { return "" }
         // What setup takes, before it starts: the code is on the TV, so the console has to be on.
         return Pairing.accountID == nil
-            ? "One-time setup: sign in to PlayStation Network, then type a code from your TV. After that, it’s one click."
+            ? "One-time setup: enter your PSN account ID and the pairing code from your TV. No sign-in is required."
             : "A one-time step: you’ll type a code from your TV. After that, it’s one click."
     }
 }
@@ -249,7 +249,7 @@ private struct ActionsSheet: View {
                     choice("Set Up Again…", id: "setUp", isDefault: true) { library.pairingTarget = console }
                 }
                 choice("Add Console…", id: "add", isDefault: !console.isPaired) { library.isAddingConsole = true }
-                choice("Remove from List", id: "remove", role: .destructive) { library.remove(console.id) }
+                choice("Forget Pairing and Remove", id: "remove", role: .destructive) { library.remove(console.id) }
                     .disabled(!library.canRemove(console.id))
                 // Set apart, as in a system action sheet: leaving isn't one of the actions.
                 choice("Cancel", id: "cancel", role: .cancel) {}

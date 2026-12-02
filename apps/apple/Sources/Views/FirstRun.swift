@@ -58,17 +58,13 @@ struct FindingView: View {
             return MessageScreen(
                 palette: .standby, title: "Looking for your PlayStation", progress: "Searching this network…")
         }
-        // Without a sign-in there is one more thing to try: the account can reach a console
-        // that isn't on this network.
-        let signedOut = library.account == .signedOut
         return MessageScreen(
             palette: .standby,
             title: "No PlayStation found yet",
             progress: "Still looking…",
-            steps: [.power, .remotePlay, .network] + (signedOut ? [.signIn] : []),
+            steps: [.power, .remotePlay, .network],
             primary: ScreenAction(title: "Search Again") { Task { await library.searchAgain() } },
             secondary: ScreenAction(title: "Add by IP Address…") { library.isAddingConsole = true },
-            tertiary: signedOut ? ScreenAction(title: "Sign In…") { library.isSigningIn = true } : nil,
             note: VPN.notice(vpnOn: VPN.shared.isOn, situation: .searchFoundNothing))
     }
 }
